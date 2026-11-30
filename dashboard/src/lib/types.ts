@@ -299,6 +299,64 @@ export interface ProxyWebsocketMessage {
   created_at: number;
 }
 
+export type IpsRuleAction = "allow" | "alert" | "block" | "require_pass";
+export type IpsSourceScope = "any" | "proxy" | "sdk";
+export type IpsVerdict = "ALLOW" | "ALERT" | "BLOCK" | "PASS_REQUIRED";
+
+export interface IpsRule {
+  rule_id: string;
+  name: string;
+  enabled: boolean;
+  priority: number;
+  source_scope: IpsSourceScope;
+  host_pattern: string;
+  path_prefix: string;
+  agent_pattern: string;
+  min_price_cents: number | null;
+  action: IpsRuleAction;
+  created_at: number;
+}
+
+export interface IpsEvent {
+  event_id: number;
+  ts_ms: number;
+  source: "proxy" | "sdk";
+  seller_id: string;
+  protocol: string;
+  method: string;
+  host: string;
+  path: string;
+  agent_family: string;
+  user_agent: string;
+  tls_ja4: string | null;
+  verdict: IpsVerdict;
+  matched_rule_id: string | null;
+  matched_rule_name: string | null;
+  status_code: number | null;
+  latency_ms: number | null;
+  price_cents: number | null;
+  traffic_id: number | null;
+  pass_verified: boolean;
+  request_headers: Record<string, unknown>;
+  payload: Record<string, unknown>;
+}
+
+export interface IpsStats {
+  total_events: number;
+  proxy_events: number;
+  sdk_events: number;
+  blocked_events: number;
+  alert_events: number;
+  unique_agents: number;
+  unique_sellers: number;
+}
+
+export interface IpsState {
+  rules: IpsRule[];
+  events: IpsEvent[];
+  stats: IpsStats;
+}
+
 export interface CommerceSnapshot {
   run_id: string;
   clef: ClefEngineStatus;
@@ -306,6 +364,7 @@ export interface CommerceSnapshot {
   probe_policy: ProbePolicy;
   public_key: string;
   errors: string[];
+  ips?: IpsState;
   agent_sessions: AgentSession[];
   fingerprint_observations: FingerprintObservation[];
   probe_runs: ProbeRun[];

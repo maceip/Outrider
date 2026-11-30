@@ -21,9 +21,7 @@ export function DashboardNavbar({
   const theme = useThemeMode();
   const isDark = theme === "brutalism-dark";
 
-  const activePassCount = (snapshot?.capability_receipts ?? []).filter(
-    (row) => row.revoked === 0 && row.remaining_calls > 0,
-  ).length;
+  const ipsEventCount = snapshot?.ips?.stats.total_events ?? 0;
 
   const handleNavigate = (href: string) => {
     onNavigate?.(href);
@@ -42,14 +40,14 @@ export function DashboardNavbar({
         <Navbar.Brand className="min-w-0 gap-2">
           {/* eslint-disable-next-line @next/next/no-img-element -- static export served under basePath */}
           <img
-            alt="Conduit"
+            alt="Outrider"
             className="size-6 shrink-0 rounded-sm object-contain"
             height={24}
             src={withWwwBasePath(`/brand/${isDark ? "dark" : "light"}/conduit-icon-64.png`)}
             width={24}
           />
           <span className="text-foreground truncate text-sm font-semibold tracking-[-0.02em]">
-            Conduit
+            Outrider
           </span>
           <Chip
             className="hidden font-mono tabular-nums sm:inline-flex"
@@ -57,7 +55,7 @@ export function DashboardNavbar({
             size="sm"
             variant="soft"
           >
-            {connected ? "Control Plane · Live" : "Control Plane"}
+            {connected ? "IPS · Live" : "IPS · Offline"}
           </Chip>
         </Navbar.Brand>
 
@@ -68,11 +66,11 @@ export function DashboardNavbar({
               variant="secondary"
               onPress={() => handleNavigate("/")}
             >
-              Control Plane
+              Live IPS
             </Button>
           ) : (
             <span className="text-muted hidden pr-2 font-mono text-xs tabular-nums md:inline">
-              {`${traffics.length} frames · ${activePassCount} active passes`}
+              {`${ipsEventCount} events · ${traffics.length} frames`}
             </span>
           )}
 
