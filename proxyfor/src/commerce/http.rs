@@ -205,6 +205,12 @@ pub async fn route(commerce: Arc<Commerce>, request: Request<Incoming>) -> HttpR
             Err(e) => json_response(500, json!({"error": format!("{e:#}")})),
         };
     }
+    if method == "GET" && path == "/ips/state" {
+        return match super::ips::state(&commerce) {
+            Ok(v) => json_response(200, v),
+            Err(e) => json_response(500, json!({"error": format!("{e:#}")})),
+        };
+    }
     if method != "POST" {
         return json_response(405, json!({"error":"Method not allowed"}));
     }
@@ -360,6 +366,147 @@ pub async fn mutate(
                 .authorize_payment(commerce, &body, actor)
                 .await
         }
+        "/ips/rules/upsert" => Ok(serde_json::to_value(super::ips::upsert_rule(
+            commerce, &body, actor,
+        )?)?),
+        "/ips/rules/toggle" => super::ips::toggle_rule(commerce, &body, actor),
+        "/ips/rules/delete" => super::ips::delete_rule(commerce, &body, actor),
+        "/ips/events/clear" => super::ips::clear_events(commerce, actor),
         _ => anyhow::bail!("Unknown admin action"),
     }
+}
+
+fn sdk_cors_response(mut res: HttpResponse) -> HttpResponse {
+    let headers = res.headers_mut();
+    headers.insert("access-control-allow-origin", "*".parse().unwrap());
+    headers.insert("access-control-allow-methods", "GET,POST,OPTIONS".parse().unwrap());
+    headers.insert(
+        "access-control-allow-headers",
+        "Content-Type,Authorization,X-Outrider-Key,X-Outrider-Pass".parse().unwrap(),
+    );
+    res
+}
+
+/// Marketplace Seller SDK ingestion & inline policy evaluation endpoint.
+/// Mounted at `/__proxyfor__/sdk/*`. Accepts loopback callers directly or remote callers
+/// authenticated via `Authorization: Bearer <token>` / `X-Outrider-Key: <token>` when `--admin-allow-remote` is enabled.
+pub async fn route_sdk(commerce: Arc<Commerce>, request: Request<Incoming>) -> HttpResponse {
+    let path = request
+        .uri()
+        .path()
+        .strip_prefix("/__proxyfor__/sdk")
+        .unwrap_or("")
+        .to_owned();
+    let method = request.method().as_str().to_owned();
+
+    if method == "OPTIONS" {
+        return sdk_cors_response(json_response(200, json!({"ok": true})));
+    }
+
+    if method == "GET" && (path == "/health" || path.is_empty() || path == "/") {
+        return sdk_cors_response(json_response(
+            200,
+            json!({
+                "ok": true,
+                "service": "outrider-seller-sdk-collector",
+                "version": env!("CARGO_PKG_VERSION"),
+                "listen_addr": commerce.loopback_connect_addr().map(|a| a.to_string()),
+                "mcp_endpoint": commerce.mcp_http_url(),
+            }),
+        ));
+    }
+
+    let peer = request.extensions().get::<PeerAddress>().map(|p| p.0.ip());
+    let is_loopback = peer.is_some_and(|ip| ip.is_loopback());
+    if !is_loopback {
+        let auth_header = request
+            .headers()
+            .get("authorization")
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned)
+            .or_else(|| {
+                request
+                    .headers()
+                    .get("x-outrider-key")
+                    .and_then(|v| v.to_str().ok())
+                    .map(|k| format!("Bearer {k}"))
+            });
+        if let Err(status) = commerce.auth.authorize(peer, auth_header.as_deref()) {
+            return sdk_cors_response(json_response(
+                status,
+                json!({"error": if status == 401 { "Valid X-Outrider-Key or Bearer token required for remote SDK ingestion" } else { "Remote SDK ingestion requires --admin-allow-remote" }}),
+            ));
+        }
+    }
+
+    if method != "POST" {
+        return sdk_cors_response(json_response(405, json!({"error": "Method not allowed"})));
+    }
+
+    let bytes = match Limited::new(request.into_body(), 512 * 1024).collect().await {
+        Ok(b) => b.to_bytes(),
+        Err(e) => return sdk_cors_response(json_response(413, json!({"error": e.to_string()}))),
+    };
+    let body: Value = match serde_json::from_slice(&bytes) {
+        Ok(v) => v,
+        Err(e) => return sdk_cors_response(json_response(400, json!({"error": e.to_string()}))),
+    };
+
+    if path == "/evaluate" {
+        let ctx = super::ips::parse_sdk_context(&body);
+        return match super::ips::evaluate_and_record(&commerce, &ctx) {
+            Ok((event_id, decision)) => sdk_cors_response(json_response(
+                200,
+                json!({
+                    "event_id": event_id,
+                    "verdict": decision.verdict,
+                    "allow": decision.allow,
+                    "pass_verified": decision.pass_verified,
+                    "matched_rule_id": decision.matched_rule_id,
+                    "matched_rule_name": decision.matched_rule_name,
+                    "agent_family": decision.agent_family,
+                    "reason": decision.reason,
+                }),
+            )),
+            Err(e) => sdk_cors_response(json_response(500, json!({"error": format!("{e:#}")}))),
+        };
+    }
+
+    if path == "/ingest" {
+        let items: Vec<&Value> = if let Some(arr) = body.get("events").and_then(Value::as_array) {
+            arr.iter().collect()
+        } else {
+            vec![&body]
+        };
+        let mut results = Vec::with_capacity(items.len());
+        for item in items {
+            let ctx = super::ips::parse_sdk_context(item);
+            match super::ips::evaluate_and_record(&commerce, &ctx) {
+                Ok((event_id, decision)) => {
+                    results.push(json!({
+                        "event_id": event_id,
+                        "verdict": decision.verdict,
+                        "allow": decision.allow,
+                        "agent_family": decision.agent_family,
+                        "matched_rule_id": decision.matched_rule_id,
+                    }));
+                }
+                Err(e) => {
+                    return sdk_cors_response(json_response(
+                        500,
+                        json!({"error": format!("{e:#}")}),
+                    ));
+                }
+            }
+        }
+        return sdk_cors_response(json_response(
+            200,
+            json!({
+                "accepted": results.len(),
+                "results": results,
+            }),
+        ));
+    }
+
+    sdk_cors_response(json_response(404, json!({"error": "Unknown SDK endpoint"})))
 }

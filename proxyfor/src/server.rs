@@ -397,8 +397,61 @@ impl Server {
             let wrapped_res_body =
                 BodyWrapper::new(body, res_body_file, Some((traffic.gid, traffic_done_tx)));
             let final_res = Response::from_parts(parts, BoxBody::new(wrapped_res_body));
+            let mcp_traffic_id = traffic.gid as i64;
+            let mcp_ua = traffic
+                .req_headers
+                .as_ref()
+                .and_then(|h| {
+                    h.items
+                        .iter()
+                        .find(|i| i.name.eq_ignore_ascii_case("user-agent"))
+                        .map(|i| i.value.clone())
+                })
+                .unwrap_or_default();
             self.state.add_traffic(traffic).await;
+            if let Some(commerce) = &self.commerce {
+                let ctx = crate::commerce::ips::InspectContext {
+                    source: "proxy".to_owned(),
+                    seller_id: String::new(),
+                    protocol: "MCP".to_owned(),
+                    method: "POST".to_owned(),
+                    host: "mcp-gateway".to_owned(),
+                    path: "/mcp".to_owned(),
+                    user_agent: mcp_ua,
+                    explicit_agent: None,
+                    tls_ja4: None,
+                    price_cents: None,
+                    pass_token: None,
+                    status_code: Some(i64::from(res_status.as_u16())),
+                    latency_ms: None,
+                    traffic_id: Some(mcp_traffic_id),
+                    request_headers: serde_json::json!({}),
+                    payload: serde_json::json!({}),
+                };
+                let _ = crate::commerce::ips::evaluate_and_record(commerce, &ctx);
+            }
             return Ok(final_res);
+        }
+        if req.uri().authority().is_none()
+            && req.uri().path().starts_with("/__proxyfor__/sdk")
+        {
+            if let (Some(c), Some(conn)) = (
+                &self.commerce,
+                req.extensions()
+                    .get::<crate::fingerprint::passive::ConnectionEvidence>(),
+            ) {
+                let _ = crate::fingerprint::passive::clear_unclaimed_connection(
+                    &c.db,
+                    &conn.connection_id,
+                );
+            }
+            return Ok(match &self.commerce {
+                Some(commerce) => crate::commerce::http::route_sdk(commerce.clone(), req).await,
+                None => crate::commerce::http::json_response(
+                    503,
+                    serde_json::json!({"error":"Commerce is not configured"}),
+                ),
+            });
         }
         if req.uri().authority().is_none()
             && req.uri().path().starts_with("/__proxyfor__/commerce/")
@@ -543,6 +596,122 @@ impl Server {
                 .await;
         }
 
+        // Real-time Network IPS pre-upstream inspection (Shape 1: VPC/Network Proxy)
+        let ips_started = std::time::Instant::now();
+        let parsed_url = url::Url::parse(&uri).ok();
+        let ips_host = parsed_url
+            .as_ref()
+            .and_then(|u| u.host_str().map(str::to_owned))
+            .or_else(|| {
+                req.headers()
+                    .get(HOST)
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::to_owned)
+            })
+            .unwrap_or_default();
+        let ips_path = parsed_url
+            .as_ref()
+            .map(|u| match u.query() {
+                Some(q) => format!("{}?{q}", u.path()),
+                None => u.path().to_owned(),
+            })
+            .unwrap_or_else(|| path.to_owned());
+        let ips_protocol = if uri.starts_with("https://") {
+            "HTTPS"
+        } else {
+            "HTTP"
+        };
+        let ips_ua = req
+            .headers()
+            .get(http::header::USER_AGENT)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default()
+            .to_owned();
+        let ips_pass_token = req
+            .headers()
+            .get("x-outrider-pass")
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned);
+        let mut ips_headers_map = serde_json::Map::new();
+        for (k, v) in req.headers().iter() {
+            if let Ok(val) = v.to_str() {
+                let redacted = if k.as_str().eq_ignore_ascii_case("authorization")
+                    || k.as_str().eq_ignore_ascii_case("cookie")
+                {
+                    "[redacted]".to_owned()
+                } else {
+                    val.to_owned()
+                };
+                ips_headers_map.insert(k.as_str().to_owned(), serde_json::Value::String(redacted));
+            }
+        }
+        let ips_ja4 = self.commerce.as_ref().and_then(|c| {
+            req.extensions()
+                .get::<crate::fingerprint::passive::ConnectionEvidence>()
+                .and_then(|conn| crate::commerce::ips::lookup_connection_ja4(c, &conn.connection_id))
+        });
+
+        let mut ips_ctx_and_decision = if let Some(commerce) = &self.commerce {
+            let ctx = crate::commerce::ips::InspectContext {
+                source: "proxy".to_owned(),
+                seller_id: String::new(),
+                protocol: ips_protocol.to_owned(),
+                method: method.as_str().to_owned(),
+                host: ips_host.clone(),
+                path: ips_path.clone(),
+                user_agent: ips_ua.clone(),
+                explicit_agent: None,
+                tls_ja4: ips_ja4.clone(),
+                price_cents: None,
+                pass_token: ips_pass_token.clone(),
+                status_code: None,
+                latency_ms: None,
+                traffic_id: Some(traffic.gid as i64),
+                request_headers: serde_json::Value::Object(ips_headers_map),
+                payload: serde_json::json!({}),
+            };
+            match crate::commerce::ips::evaluate_only(commerce, &ctx) {
+                Ok(decision) => Some((ctx, decision)),
+                Err(_) => None,
+            }
+        } else {
+            None
+        };
+
+        if let (Some(commerce), Some((ctx, decision))) =
+            (&self.commerce, ips_ctx_and_decision.as_mut())
+            && !decision.allow
+        {
+            let block_status = if decision.verdict == "PASS_REQUIRED" {
+                StatusCode::PAYMENT_REQUIRED
+            } else {
+                StatusCode::FORBIDDEN
+            };
+            ctx.status_code = Some(i64::from(block_status.as_u16()));
+            ctx.latency_ms = Some(ips_started.elapsed().as_millis() as i64);
+            let _ = crate::commerce::ips::record_event(commerce, ctx, decision);
+
+            let body_json = serde_json::json!({
+                "error": decision.reason,
+                "verdict": decision.verdict,
+                "rule_id": decision.matched_rule_id,
+                "rule_name": decision.matched_rule_name,
+                "agent_family": decision.agent_family,
+            });
+            let mut blocked_res =
+                crate::commerce::http::json_response(block_status.as_u16(), body_json);
+            if let Ok(hv) = HeaderValue::from_str(&decision.verdict) {
+                blocked_res.headers_mut().insert("x-outrider-ips", hv);
+            }
+            traffic.set_start_time();
+            traffic
+                .set_res_status(block_status)
+                .set_res_headers(blocked_res.headers());
+            traffic.end_time = Some(time::OffsetDateTime::now_utc());
+            self.state.add_traffic(traffic).await;
+            return Ok(blocked_res);
+        }
+
         let mut builder = hyper::Request::builder().uri(&uri).method(method.clone());
 
         for (key, value) in req.headers().iter() {
@@ -602,8 +771,23 @@ impl Server {
             }
         };
 
-        self.process_proxy_res(proxy_res, traffic, traffic_done_tx)
-            .await
+        let upstream_status = proxy_res.status().as_u16();
+        let mut final_res = self
+            .process_proxy_res(proxy_res, traffic, traffic_done_tx)
+            .await?;
+
+        if let (Some(commerce), Some((mut ctx, decision))) =
+            (&self.commerce, ips_ctx_and_decision)
+        {
+            ctx.status_code = Some(i64::from(upstream_status));
+            ctx.latency_ms = Some(ips_started.elapsed().as_millis() as i64);
+            let _ = crate::commerce::ips::record_event(commerce, &ctx, &decision);
+            if let Ok(hv) = HeaderValue::from_str(&decision.verdict) {
+                final_res.headers_mut().insert("x-outrider-ips", hv);
+            }
+        }
+
+        Ok(final_res)
     }
 
     async fn handle_cert_index(&self, res: &mut Response, path: &str) -> Result<()> {

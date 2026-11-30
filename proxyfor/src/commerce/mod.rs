@@ -3,6 +3,7 @@ pub mod bundler;
 pub mod db;
 pub mod http;
 pub mod interception;
+pub mod ips;
 pub mod receipt;
 
 use crate::clef::engine::ClefEngine;
@@ -137,6 +138,7 @@ impl Commerce {
         );
         result.insert("public_key".into(), self.receipts.public_key().into());
         result.insert("interception".into(), self.interception.state(self)?);
+        result.insert("ips".into(), ips::state(self)?);
         for table in [
             "agent_sessions",
             "fingerprint_observations",

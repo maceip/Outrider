@@ -69,3 +69,20 @@ CREATE TABLE IF NOT EXISTS inspector_server_requests (
  response TEXT CHECK(response IS NULL OR json_valid(response)),created_at INTEGER NOT NULL,answered_at INTEGER);
 CREATE TABLE IF NOT EXISTS commerce_meta (
  key TEXT PRIMARY KEY,value TEXT NOT NULL,updated_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS ips_rules (
+ rule_id TEXT PRIMARY KEY,name TEXT NOT NULL,enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN(0,1)),
+ priority INTEGER NOT NULL DEFAULT 100,source_scope TEXT NOT NULL DEFAULT 'any',
+ host_pattern TEXT NOT NULL DEFAULT '',path_prefix TEXT NOT NULL DEFAULT '',
+ agent_pattern TEXT NOT NULL DEFAULT '',min_price_cents INTEGER,
+ action TEXT NOT NULL,created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS ips_events (
+ event_id INTEGER PRIMARY KEY AUTOINCREMENT,ts_ms INTEGER NOT NULL,source TEXT NOT NULL,
+ seller_id TEXT NOT NULL DEFAULT '',protocol TEXT NOT NULL,method TEXT NOT NULL,
+ host TEXT NOT NULL,path TEXT NOT NULL,agent_family TEXT NOT NULL,user_agent TEXT NOT NULL DEFAULT '',
+ tls_ja4 TEXT,verdict TEXT NOT NULL,matched_rule_id TEXT,matched_rule_name TEXT,
+ status_code INTEGER,latency_ms INTEGER,price_cents INTEGER,traffic_id INTEGER,
+ pass_verified INTEGER NOT NULL DEFAULT 0 CHECK(pass_verified IN(0,1)),
+ request_headers TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(request_headers)),
+ payload TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(payload)));
+CREATE INDEX IF NOT EXISTS ips_events_ts ON ips_events(ts_ms DESC);
+CREATE INDEX IF NOT EXISTS ips_events_source ON ips_events(source, event_id DESC);
