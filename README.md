@@ -1,38 +1,39 @@
-# Agentic Commerce Control Plane <img src="https://github.com/maceip/Outrider/blob/main/www/public/sv.gif?raw=1" width="55" alt="Outrider" align="middle">
+# Outrider — Agentic Commerce Control Plane for Marketplace Sellers
 
-**Fingerprint AI agents to dynamically package and price services for their needs, stop bad discounts before they leave your store, and approve high-value deals in real time.**
+![Outrider](assets/brand/lockups/outrider-lockup-horizontal-dark-bg.png)
 
-Outrider sits directly in front of your catalog and tool endpoints—giving you a live control plane to see what AI shopping agents ask for, identify how each agent operates across application layers, counter quotes against your margin floors, and issue scoped checkout passes locally.
+**Visibility, margin-floor protection, and cryptographic checkout passes for marketplace sellers facing AI shopping agents.**
 
-[**Try Live Control Plane →**](https://maceip.github.io/Outrider/) · [**Download Latest Release →**](https://github.com/maceip/Outrider/releases/latest)
+Outrider runs as **two complementary shapes** backed by one unified Rust IPS engine and live Wireshark-style Control Plane:
+
+1. **Shape 1 — VPC / Network Proxy IPS (`proxyfor/`):** Drop-in HTTP(S), WebSocket, and MCP proxy appliance. Zero code changes; real wire capture, TLS JA4 + passive agent fingerprinting, and inline `ALLOW / ALERT / BLOCK / PASS_REQUIRED` enforcement.
+2. **Shape 2 — Marketplace Seller SDK (`sdk/`):** Zero-dependency TypeScript (`@outrider/seller-sdk`) and Python (`outrider-seller`) drop-in packages for seller storefront APIs, MCP tool servers, and seller-built shopping agents. Zero VPC or TLS cert friction; streams real agent traffic and enforces rules directly into the same IPS console.
 
 ---
 
-### Why Teams Run Outrider
+## Repository Structure
 
-- **Active Agent Fingerprinting** — Turn minimal query-response traces into deep agent intelligence—identifying model versions, prompting frameworks, and tool-call behavior across application layers as agents navigate your services.
-- **Pause & Counter Live Quotes** — Hold outbound agent offers mid-flight, validate them against your margin floors, and approve or replace the response in real time without rewriting wire history.
-- **Dynamic Service Packaging & Scoped Passes** — Bundle capabilities for specific buyer sessions and gate checkout behind operator-signed passes with strict call quotas and instant one-click revocation.
-- **Runs on Your Machine, Private by Default** — Built around a lean native Rust core optimized to run effortlessly on your laptop or a Xeon server. Install one app on macOS, Windows, or Linux—your pricing rules, customer payloads, and signing keys never touch a third-party cloud.
-
-### Inside the Control Plane
-
-| Surface | What You Get |
+| Path | Contents |
 | :--- | :--- |
-| **Overview & Trace Map** | Causal negotiation graph, 5-stage transaction timeline, query-response trace table, and 4-gate policy verification bar |
-| **Offer Hold & Approval** | Bidirectional payload inspector, margin-floor validation, counter-offer staging toggle, and live release controls |
-| **Wire Frames** | Full HTTP, HTTPS, MCP, and WebSocket stream capture with instant filtering, payload inspection, HAR export, and cURL copy |
-| **Passes & Bundles** | Scoped session pass ledger, bundle packaging rules, one-drawer pass minting, live quota tracking, and instant revocation |
-| **Settings & Help** | Local proxy endpoints, active capability probe policy, root certificate downloads (`.pem` / `.cer`), and setup guides |
+| [`proxyfor/`](./proxyfor/) | Native Rust IPS proxy, TLS/HTTP fingerprinting, SQLite policy engine, Ed25519 pass authority, and `/__proxyfor__/sdk/*` collector |
+| [`dashboard/`](./dashboard/) | Live Wireshark/IPS Control Plane UI embedded into the Rust binary (`dashboard/out`) |
+| [`sdk/`](./sdk/) | TypeScript & Python Marketplace Seller SDKs + live real-traffic TCP storefront harness |
+| [`docs/`](./docs/) | Product architecture ([`PRODUCT_ARCHITECTURE.md`](./docs/PRODUCT_ARCHITECTURE.md)), plans, reviews, and validation |
+| [`docs/presentations/`](./docs/presentations/) | Executive decks & jam-session presentations (interactive HTML + Markdown) |
+| [`assets/`](./assets/) | Brand lockups (logo + wordmark), square ad icons, social OG cards, banners, icons, stills, and 3D emblem videos |
 
-### Start in 30 Seconds
+---
 
-Grab the signed installer for **macOS (`.dmg`)**, **Windows (`.msi`)**, or **Linux (`.tar.gz`)** from [**Releases**](https://github.com/maceip/Outrider/releases/latest), or build from source:
+## Run Live Real-Traffic IPS (Shape 1 + Shape 2)
 
 ```sh
-python3 -B scripts/install_native.py
-cargo build --release -p proxyfor --bin outrider
-./target/release/outrider --web
-```
+# 1. Start the local Rust IPS proxy & SDK collector
+cargo build -p proxyfor --bin outrider
+./target/debug/outrider --web --no-demo -l 127.0.0.1:8081
 
-Open `http://127.0.0.1:8080/__proxyfor__/` — local browsers authenticate automatically and open directly into the Agentic Commerce Control Plane.
+# 2. Open the Live IPS Console
+open http://localhost:8081/__proxyfor__/
+
+# 3. Fire 100% real TCP traffic across both Shape 1 (Proxy) & Shape 2 (Seller SDK)
+OUTRIDER_URL=http://127.0.0.1:8081 node sdk/examples/live-marketplace-seller/run-live-traffic.mjs
+```

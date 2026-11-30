@@ -28,3 +28,6 @@ www/test-results/
 vendor/
 prototypes/astryx-control-plane/node_modules/
 prototypes/astryx-control-plane/dist/
+sdk/typescript/dist/
+__pycache__/
+*.pyc
