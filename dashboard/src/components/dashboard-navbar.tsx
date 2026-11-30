@@ -40,14 +40,14 @@ export function DashboardNavbar({
         <Navbar.Brand className="min-w-0 gap-2">
           {/* eslint-disable-next-line @next/next/no-img-element -- static export served under basePath */}
           <img
-            alt="Outrider"
+            alt="Silvector"
             className="size-6 shrink-0 rounded-sm object-contain"
             height={24}
             src={withWwwBasePath(`/brand/${isDark ? "dark" : "light"}/conduit-icon-64.png`)}
             width={24}
           />
           <span className="text-foreground truncate text-sm font-semibold tracking-[-0.02em]">
-            Outrider
+            Silvector
           </span>
           <Chip
             className="hidden font-mono tabular-nums sm:inline-flex"

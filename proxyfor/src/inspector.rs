@@ -259,7 +259,7 @@ impl Service<RoleClient> for InspectorClient {
                 .enable_roots()
                 .enable_roots_list_changed()
                 .build(),
-            Implementation::new("Outrider MCP Inspector", env!("CARGO_PKG_VERSION")),
+            Implementation::new("Silvector MCP Inspector", env!("CARGO_PKG_VERSION")),
         )
     }
 }

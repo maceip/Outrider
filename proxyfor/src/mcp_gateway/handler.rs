@@ -703,7 +703,7 @@ impl ServerHandler for CommerceGateway {
         Cow::Borrowed(&[ProtocolVersion::V_2026_07_28])
     }
     fn get_info(&self) -> ServerConfig {
-        let mut info=ServerConfig::new(ServerCapabilities::builder().enable_tools().enable_tool_list_changed().enable_resources().enable_prompts().enable_skills_with_directory_read().enable_tasks().build()).with_instructions("Outrider uses operator-issued Ed25519 receipts. No agent action issues a receipt. Supply Outrider-Session-Id or _meta outrider/session_id (a random UUID you keep secret) to retain a logical session across stateless HTTP connections; Outrider reports only a digest of it as your session id. Automatic capability probes disclose their purpose.");
+        let mut info=ServerConfig::new(ServerCapabilities::builder().enable_tools().enable_tool_list_changed().enable_resources().enable_prompts().enable_skills_with_directory_read().enable_tasks().build()).with_instructions("Silvector uses operator-issued Ed25519 receipts. No agent action issues a receipt. Supply Outrider-Session-Id or _meta outrider/session_id (a random UUID you keep secret) to retain a logical session across stateless HTTP connections; Silvector reports only a digest of it as your session id. Automatic capability probes disclose their purpose.");
         info.protocol_version = ProtocolVersion::V_2026_07_28;
         info
     }

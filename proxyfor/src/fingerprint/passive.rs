@@ -19,7 +19,7 @@ pub fn observe(
 }
 pub fn record_hello(db: &Database, connection: &str, raw: &[u8]) -> Result<()> {
     use base64::Engine as _;
-    let mut evidence = json!({"raw_client_hello_base64":base64::engine::general_purpose::STANDARD.encode(raw),"fingerprint_algorithm":"Outrider JA4-style v1"});
+    let mut evidence = json!({"raw_client_hello_base64":base64::engine::general_purpose::STANDARD.encode(raw),"fingerprint_algorithm":"Silvector JA4-style v1"});
     match super::client_hello::parse(raw) {
         Ok(h) => {
             evidence["parsed"] = serde_json::to_value(h)?;

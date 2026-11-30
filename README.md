@@ -1,13 +1,13 @@
-# Outrider — Agentic Commerce Control Plane for Marketplace Sellers
+# Silvector — Agentic Commerce Control Plane for Marketplace Sellers
 
-![Outrider](assets/brand/lockups/outrider-lockup-horizontal-dark-bg.png)
+![Silvector](assets/brand/lockups/silvector-lockup-horizontal-dark-bg.png)
 
 **Visibility, margin-floor protection, and cryptographic checkout passes for marketplace sellers facing AI shopping agents.**
 
-Outrider runs as **two complementary shapes** backed by one unified Rust IPS engine and live Wireshark-style Control Plane:
+Silvector runs as **two complementary shapes** backed by one unified Rust IPS engine and live Wireshark-style Control Plane:
 
 1. **Shape 1 — VPC / Network Proxy IPS (`proxyfor/`):** Drop-in HTTP(S), WebSocket, and MCP proxy appliance. Zero code changes; real wire capture, TLS JA4 + passive agent fingerprinting, and inline `ALLOW / ALERT / BLOCK / PASS_REQUIRED` enforcement.
-2. **Shape 2 — Marketplace Seller SDK (`sdk/`):** Zero-dependency TypeScript (`@outrider/seller-sdk`) and Python (`outrider-seller`) drop-in packages for seller storefront APIs, MCP tool servers, and seller-built shopping agents. Zero VPC or TLS cert friction; streams real agent traffic and enforces rules directly into the same IPS console.
+2. **Shape 2 — Marketplace Seller SDK (`sdk/`):** Zero-dependency TypeScript (`@silvector/seller-sdk`) and Python (`silvector-seller`) drop-in packages for seller storefront APIs, MCP tool servers, and seller-built shopping agents. Zero VPC or TLS cert friction; streams real agent traffic and enforces rules directly into the same IPS console.
 
 ---
 
@@ -28,12 +28,12 @@ Outrider runs as **two complementary shapes** backed by one unified Rust IPS eng
 
 ```sh
 # 1. Start the local Rust IPS proxy & SDK collector
-cargo build -p proxyfor --bin outrider
-./target/debug/outrider --web --no-demo -l 127.0.0.1:8081
+cargo build -p proxyfor --bin silvector
+./target/debug/silvector --web --no-demo -l 127.0.0.1:8081
 
 # 2. Open the Live IPS Console
 open http://localhost:8081/__proxyfor__/
 
 # 3. Fire 100% real TCP traffic across both Shape 1 (Proxy) & Shape 2 (Seller SDK)
-OUTRIDER_URL=http://127.0.0.1:8081 node sdk/examples/live-marketplace-seller/run-live-traffic.mjs
+SILVECTOR_URL=http://127.0.0.1:8081 node sdk/examples/live-marketplace-seller/run-live-traffic.mjs
 ```

@@ -1,8 +1,8 @@
-# Outrider Product & Rollout Architecture (Marketplace Sellers Only)
+# Silvector Product & Rollout Architecture (Marketplace Sellers Only)
 
 **Thesis:** Marketplace sellers are rapidly receiving traffic from autonomous AI shopping agents (`ChatGPT-User`, `ClaudeBot`, `Perplexity`, MCP shopping clients, and custom purchasing bots), yet sellers have zero native visibility into which agents are querying their catalog, negotiating discounts, or executing checkouts.
 
-Outrider gives **marketplace sellers** one unified, local-first **Agentic Commerce Control Plane** delivered in **two complementary product shapes** that feed the exact same IPS console, fingerprinting engine, and Ed25519 capability pass ledger.
+Silvector gives **marketplace sellers** one unified, local-first **Agentic Commerce Control Plane** delivered in **two complementary product shapes** that feed the exact same IPS console, fingerprinting engine, and Ed25519 capability pass ledger.
 
 ---
 
@@ -13,18 +13,18 @@ Outrider gives **marketplace sellers** one unified, local-first **Agentic Commer
 - **What it captures & enforces on the wire:**
   - Real HTTP/HTTPS/MCP/WS packet capture with full header/body inspection, HAR export, and cURL reproduction.
   - Real passive TLS `ClientHello` (JA4-style) fingerprinting + HTTP header/agent family classification + active MCP capability probing.
-  - Real SQLite-persisted IPS policy rules (`ALLOW`, `ALERT`, `BLOCK` → HTTP `403`, `REQUIRE_PASS` → HTTP `402` unless a valid Ed25519 `X-Outrider-Pass` receipt is presented).
+  - Real SQLite-persisted IPS policy rules (`ALLOW`, `ALERT`, `BLOCK` → HTTP `403`, `REQUIRE_PASS` → HTTP `402` unless a valid Ed25519 `X-Silvector-Pass` receipt is presented).
 
 ---
 
 ## Shape 2 — Marketplace Seller SDK (3-Line Drop-In, Fastest Rollout)
 
-- **What it is:** Zero-dependency **TypeScript (`@outrider/seller-sdk`)** and **Python (`outrider-seller`)** packages that marketplace sellers drop directly into their commerce APIs, MCP tool servers, or seller-built shopping/concierge agents.
+- **What it is:** Zero-dependency **TypeScript (`@silvector/seller-sdk`)** and **Python (`silvector-seller`)** packages that marketplace sellers drop directly into their commerce APIs, MCP tool servers, or seller-built shopping/concierge agents.
 - **Who it is for:** Fast-moving marketplace sellers and engineering teams who want immediate agent visibility and quote/margin protection **without** installing CA certificates or re-routing VPC network traffic.
 - **Three Drop-In Integration Surfaces:**
-  1. **Storefront / Checkout HTTP Middleware** (`createOutriderSellerMiddleware`, `withOutriderRoute`, `outrider_asgi_middleware`): captures every inbound agent call, extracts quote/order prices, enforces live rules inline (`mode: "enforce"`) or streams async fail-open telemetry (`mode: "observe"`).
+  1. **Storefront / Checkout HTTP Middleware** (`createSilvectorSellerMiddleware`, `withSilvectorRoute`, `outrider_asgi_middleware`): captures every inbound agent call, extracts quote/order prices, enforces live rules inline (`mode: "enforce"`) or streams async fail-open telemetry (`mode: "observe"`).
   2. **Seller MCP Tool Guard** (`wrapMcpTool`, `@client.guard_tool`): wraps catalog, quoting, and checkout MCP tools to evaluate quotes against margin floors before returning offers to buyer agents.
-  3. **Seller Shopping Agent `fetch` Wrapper** (`wrapShoppingAgentFetch`): instruments any shopping/pricing/concierge agent a vendor builds so Outrider has complete visibility across outbound & inbound agent calls.
+  3. **Seller Shopping Agent `fetch` Wrapper** (`wrapShoppingAgentFetch`): instruments any shopping/pricing/concierge agent a vendor builds so Silvector has complete visibility across outbound & inbound agent calls.
 
 ---
 
@@ -32,18 +32,18 @@ Outrider gives **marketplace sellers** one unified, local-first **Agentic Commer
 
 ```text
   Shape 1 (VPC / Network Proxy IPS)            Shape 2 (Marketplace Seller SDK)
-  [AI Shopping Agents] -> [Outrider Proxy]     [Seller API / MCP / Shopping Agent + SDK]
+  [AI Shopping Agents] -> [Silvector Proxy]     [Seller API / MCP / Shopping Agent + SDK]
               |                                              |
               | Wire HTTP/HTTPS/MCP + TLS JA4                | POST /__proxyfor__/sdk/evaluate|ingest
               v                                              v
         +-----------------------------------------------------------+
-        |         Outrider Rust IPS Engine & SQLite Ledger          |
+        |         Silvector Rust IPS Engine & SQLite Ledger          |
         |  • Agent Fingerprinting   • Live IPS Rules (Floor / Pass) |
         |  • Ed25519 Pass Ledger    • Real-Time SSE Broadcast       |
         +-----------------------------------------------------------+
                                      |
                                      v
-             Outrider Live IPS Console (Wireshark-style Split UI)
+             Silvector Live IPS Console (Wireshark-style Split UI)
 ```
 
 ---

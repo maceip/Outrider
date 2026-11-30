@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Outrider — Jam Session with Mukesh (Nov 30, 2026)</title>
+  <title>Silvector — Jam Session with Mukesh (Nov 30, 2026)</title>
   <style>
     :root {
       --bg: #0c0d0f;
@@ -208,14 +208,14 @@
         <span class="slide-num">01 / 07</span>
       </header>
       <div class="body">
-        <img class="hero-lockup" src="../../assets/brand/lockups/outrider-lockup-horizontal-dark.png" alt="Outrider" />
+        <img class="hero-lockup" src="../../assets/brand/lockups/silvector-lockup-horizontal-dark.png" alt="Silvector" />
         <h1>Visibility &amp; Margin Control for Marketplace Sellers in Agentic Commerce.</h1>
         <p class="lede">
           Planning session with Mukesh: what this repo is, our two concrete product shapes for <strong>marketplace sellers only</strong>, how we roll out with zero friction, and our live real-traffic architecture.
         </p>
       </div>
       <footer class="footer">
-        <span>Outrider · Marketplace Seller Control Plane</span>
+        <span>Silvector · Marketplace Seller Control Plane</span>
         <div class="nav-btns">
           <button class="nav" onclick="step(-1)">← Prev</button>
           <button class="nav" onclick="step(1)">Next →</button>
@@ -227,7 +227,7 @@
     <section class="slide">
       <header class="topbar">
         <div class="brand-row">
-          <img src="../../assets/brand/icons/dark/outrider-logo-256.png" alt="Outrider" />
+          <img src="../../assets/brand/icons/dark/outrider-logo-256.png" alt="Silvector" />
           <span class="kicker">The Problem · Marketplace Sellers Only</span>
         </div>
         <span class="slide-num">02 / 07</span>
@@ -253,7 +253,7 @@
         </div>
       </div>
       <footer class="footer">
-        <span>Outrider · Marketplace Seller Control Plane</span>
+        <span>Silvector · Marketplace Seller Control Plane</span>
         <div class="nav-btns">
           <button class="nav" onclick="step(-1)">← Prev</button>
           <button class="nav" onclick="step(1)">Next →</button>
@@ -265,13 +265,13 @@
     <section class="slide">
       <header class="topbar">
         <div class="brand-row">
-          <img src="../../assets/brand/icons/dark/outrider-logo-256.png" alt="Outrider" />
+          <img src="../../assets/brand/icons/dark/outrider-logo-256.png" alt="Silvector" />
           <span class="kicker">Two Product Shapes · One Control Plane</span>
         </div>
         <span class="slide-num">03 / 07</span>
       </header>
       <div class="body">
-        <h2>Two ways for a marketplace seller to turn Outrider on.</h2>
+        <h2>Two ways for a marketplace seller to turn Silvector on.</h2>
         <div class="grid-2">
           <div class="card">
             <span class="tag">Shape 1 · VPC Network Proxy IPS</span>
@@ -286,9 +286,9 @@
             <span class="tag">Shape 2 · Marketplace Seller SDK</span>
             <h3>3-Line Drop-In for Seller Code &amp; Agents</h3>
             <ul>
-              <li>Zero-dependency TypeScript (<code>@outrider/seller-sdk</code>) &amp; Python (<code>outrider-seller</code>) SDKs—no VPC routing or TLS CA certs needed.</li>
+              <li>Zero-dependency TypeScript (<code>@silvector/seller-sdk</code>) &amp; Python (<code>silvector-seller</code>) SDKs—no VPC routing or TLS CA certs needed.</li>
               <li>Drops into seller API middleware (Express/Next.js/FastAPI), seller MCP tools (<code>wrapMcpTool</code>), or seller-built shopping agents (<code>wrapShoppingAgentFetch</code>).</li>
-              <li>Streams real traffic, quote prices, and agent IDs live into the exact same Outrider IPS Console—enforcing margin floors and Ed25519 passes inline.</li>
+              <li>Streams real traffic, quote prices, and agent IDs live into the exact same Silvector IPS Console—enforcing margin floors and Ed25519 passes inline.</li>
             </ul>
           </div>
         </div>
@@ -306,7 +306,7 @@
     <section class="slide">
       <header class="topbar">
         <div class="brand-row">
-          <img src="../../assets/brand/icons/dark/outrider-logo-256.png" alt="Outrider" />
+          <img src="../../assets/brand/icons/dark/outrider-logo-256.png" alt="Silvector" />
           <span class="kicker">Easier Rollout · Land &amp; Expand</span>
         </div>
         <span class="slide-num">04 / 07</span>
@@ -344,7 +344,7 @@
     <section class="slide">
       <header class="topbar">
         <div class="brand-row">
-          <img src="../../assets/brand/icons/dark/outrider-logo-256.png" alt="Outrider" />
+          <img src="../../assets/brand/icons/dark/outrider-logo-256.png" alt="Silvector" />
           <span class="kicker">Repo &amp; Brand Organization</span>
         </div>
         <span class="slide-num">05 / 07</span>
@@ -383,20 +383,20 @@
     <section class="slide">
       <header class="topbar">
         <div class="brand-row">
-          <img src="../../assets/brand/icons/dark/outrider-logo-256.png" alt="Outrider" />
+          <img src="../../assets/brand/icons/dark/outrider-logo-256.png" alt="Silvector" />
           <span class="kicker">Live Real-Traffic Demo · Zero Fakes</span>
         </div>
         <span class="slide-num">06 / 07</span>
       </header>
       <div class="body">
         <h2>100% real TCP traffic across both shapes—live on screen.</h2>
-        <pre class="code"># 1. Start native Rust Outrider IPS (opens directly to empty live wire console)
-./target/debug/outrider --web --no-demo -l 127.0.0.1:8081
+        <pre class="code"># 1. Start native Rust Silvector IPS (opens directly to empty live wire console)
+./target/debug/silvector --web --no-demo -l 127.0.0.1:8081
 
 # 2. In the UI (http://localhost:8081/__proxyfor__/) -> Rules tab -> click "+ $200 Floor Rule"
 
 # 3. Fire real Shape 1 (Proxy) + Shape 2 (Seller SDK storefront + shopping agent) traffic:
-OUTRIDER_URL=http://127.0.0.1:8081 node sdk/examples/live-marketplace-seller/run-live-traffic.mjs
+SILVECTOR_URL=http://127.0.0.1:8081 node sdk/examples/live-marketplace-seller/run-live-traffic.mjs
 
 # Result on screen:
 #   • Shape 1 Proxy: ChatGPT-User &amp; PerplexityBot raw wire frames + headers + cURL
@@ -416,7 +416,7 @@ OUTRIDER_URL=http://127.0.0.1:8081 node sdk/examples/live-marketplace-seller/run
     <section class="slide">
       <header class="topbar">
         <div class="brand-row">
-          <img src="../../assets/brand/icons/dark/outrider-logo-256.png" alt="Outrider" />
+          <img src="../../assets/brand/icons/dark/outrider-logo-256.png" alt="Silvector" />
           <span class="kicker">Jam Session · Open Decisions</span>
         </div>
         <span class="slide-num">07 / 07</span>
@@ -432,7 +432,7 @@ OUTRIDER_URL=http://127.0.0.1:8081 node sdk/examples/live-marketplace-seller/run
           <div class="card">
             <span class="tag">02 · SDK Distribution</span>
             <h3>Open-Source Visibility vs. Paid Enforcement</h3>
-            <p>Publish <code>@outrider/seller-sdk</code> &amp; <code>outrider-seller</code> free to capture vendor visibility, then monetize managed policy rules, pass issuance, and VPC IPS appliances?</p>
+            <p>Publish <code>@silvector/seller-sdk</code> &amp; <code>silvector-seller</code> free to capture vendor visibility, then monetize managed policy rules, pass issuance, and VPC IPS appliances?</p>
           </div>
           <div class="card">
             <span class="tag">03 · Packaging &amp; Pricing</span>

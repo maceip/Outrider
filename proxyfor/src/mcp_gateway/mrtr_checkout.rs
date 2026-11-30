@@ -56,7 +56,7 @@ pub fn begin(
     let sealed = commerce.codec.seal_json(&state)?;
     let mut requests = InputRequests::new();
     requests.insert("capability_receipt".into(),InputRequest::Elicitation(ElicitRequest::new(ElicitRequestParams::FormElicitationParams {
-  meta:None,message:format!("Outrider bundle {bundle} contains exactly these item IDs: {items}. Item digests: {}. Present an operator-issued Ed25519 capability receipt. This request never issues a receipt.",serde_json::to_string(&digests)?),
+  meta:None,message:format!("Silvector bundle {bundle} contains exactly these item IDs: {items}. Item digests: {}. Present an operator-issued Ed25519 capability receipt. This request never issues a receipt.",serde_json::to_string(&digests)?),
   requested_schema:serde_json::from_value(json!({"type":"object","properties":{"receipt":{"type":"string","description":"Encoded signed capability receipt issued by the operator"}},"required":["receipt"]}))?
  })));
     Ok(InputRequiredResult::new(Some(requests), Some(sealed)).into())

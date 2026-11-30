@@ -401,23 +401,23 @@ export function IpsConsoleView() {
     }
   }, []);
 
-  const tsSnippet = `import { createOutriderSellerMiddleware } from "@outrider/seller-sdk";
+  const tsSnippet = `import { createSilvectorSellerMiddleware } from "@silvector/seller-sdk";
 
 // Drop into Express, Next.js, or any marketplace seller API:
-app.use("/api/commerce", createOutriderSellerMiddleware({
+app.use("/api/commerce", createSilvectorSellerMiddleware({
   collectorUrl: "${collectorOrigin}",
   sellerId: "your-marketplace-store",
   mode: "enforce", // "observe" | "enforce"
 }));`;
 
-  const pySnippet = `from outrider_seller import OutriderSellerClient, outrider_asgi_middleware
+  const pySnippet = `from silvector_seller import SilvectorSellerClient, silvector_asgi_middleware
 
-client = OutriderSellerClient(
+client = SilvectorSellerClient(
     collector_url="${collectorOrigin}",
     seller_id="your-marketplace-store",
     mode="enforce",
 )
-app.add_middleware(outrider_asgi_middleware(client))`;
+app.add_middleware(silvector_asgi_middleware(client))`;
 
   return (
     <div className="bg-background flex h-[calc(100vh-5.5rem)] min-h-[600px] w-full flex-col overflow-hidden">
@@ -994,7 +994,7 @@ app.add_middleware(outrider_asgi_middleware(client))`;
                 Marketplace Seller SDK Collector
               </h2>
               <p className="text-muted mt-1 text-xs">
-                Drop Outrider directly into a marketplace seller API, MCP tool server, or seller-built shopping agent. Zero VPC proxy setup required—every agent request, quote, and pass decision streams live into the IPS console.
+                Drop Silvector directly into a marketplace seller API, MCP tool server, or seller-built shopping agent. Zero VPC proxy setup required—every agent request, quote, and pass decision streams live into the IPS console.
               </p>
 
               <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-3">

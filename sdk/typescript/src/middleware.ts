@@ -1,17 +1,17 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import {
-  OutriderSellerClient,
-  type OutriderClientOptions,
-  type OutriderDecision,
+  SilvectorSellerClient,
+  type SilvectorClientOptions,
+  type SilvectorDecision,
 } from "./client.js";
 
-export interface SellerMiddlewareOptions extends OutriderClientOptions {
+export interface SellerMiddlewareOptions extends SilvectorClientOptions {
   /** Optional function to extract a quote/order price in cents from the incoming request. */
   extractPriceCents?: (req: IncomingMessage) => number | null | undefined;
   /** Optional function to extract structured payload metadata from the incoming request. */
   extractPayload?: (req: IncomingMessage) => Record<string, unknown> | undefined;
-  /** Optional hook invoked after Outrider evaluates a request. */
-  onDecision?: (decision: OutriderDecision, req: IncomingMessage) => void;
+  /** Optional hook invoked after Silvector evaluates a request. */
+  onDecision?: (decision: SilvectorDecision, req: IncomingMessage) => void;
 }
 
 function sanitizeHeaders(headers: IncomingMessage["headers"]): Record<string, string> {
@@ -31,12 +31,12 @@ function sanitizeHeaders(headers: IncomingMessage["headers"]): Record<string, st
 /**
  * Drop-in HTTP middleware for Node.js, Express, Connect, and Fastify seller APIs.
  * Captures real AI shopping agent traffic, fingerprints callers, enforces margin/pass rules
- * in "enforce" mode, and streams live telemetry into the Outrider IPS console.
+ * in "enforce" mode, and streams live telemetry into the Silvector IPS console.
  */
-export function createOutriderSellerMiddleware(options: SellerMiddlewareOptions) {
-  const client = new OutriderSellerClient(options);
+export function createSilvectorSellerMiddleware(options: SellerMiddlewareOptions) {
+  const client = new SilvectorSellerClient(options);
 
-  return async function outriderMiddleware(
+  return async function silvectorMiddleware(
     req: IncomingMessage,
     res: ServerResponse,
     next: (err?: unknown) => void,
@@ -47,7 +47,7 @@ export function createOutriderSellerMiddleware(options: SellerMiddlewareOptions)
     const path = req.url ?? "/";
     const method = (req.method ?? "GET").toUpperCase();
     const userAgent = headers["user-agent"] ?? "";
-    const passToken = headers["x-outrider-pass"] ?? null;
+    const passToken = headers["x-silvector-pass"] ?? null;
     const priceCents = options.extractPriceCents?.(req) ?? null;
     const payload = options.extractPayload?.(req) ?? {};
 
@@ -64,7 +64,7 @@ export function createOutriderSellerMiddleware(options: SellerMiddlewareOptions)
         payload,
       });
       options.onDecision?.(decision, req);
-      res.setHeader("x-outrider-ips", decision.verdict);
+      res.setHeader("x-silvector-ips", decision.verdict);
 
       if (!decision.allow) {
         const statusCode = decision.verdict === "PASS_REQUIRED" ? 402 : 403;
@@ -114,8 +114,8 @@ export function createOutriderSellerMiddleware(options: SellerMiddlewareOptions)
 /**
  * Drop-in wrapper for Next.js App Router / Web Fetch Request handlers (`GET`, `POST`, etc.).
  */
-export function withOutriderRoute<TArgs extends unknown[]>(
-  client: OutriderSellerClient,
+export function withSilvectorRoute<TArgs extends unknown[]>(
+  client: SilvectorSellerClient,
   handler: (req: Request, ...args: TArgs) => Promise<Response> | Response,
   options?: {
     extractPriceCents?: (req: Request) => Promise<number | null> | number | null;
@@ -138,7 +138,7 @@ export function withOutriderRoute<TArgs extends unknown[]>(
         host: url.host,
         path: `${url.pathname}${url.search}`,
         user_agent: headers["user-agent"] ?? "",
-        pass_token: headers["x-outrider-pass"] ?? null,
+        pass_token: headers["x-silvector-pass"] ?? null,
         price_cents: priceCents,
         headers,
       });
@@ -156,7 +156,7 @@ export function withOutriderRoute<TArgs extends unknown[]>(
             status,
             headers: {
               "content-type": "application/json",
-              "x-outrider-ips": decision.verdict,
+              "x-silvector-ips": decision.verdict,
             },
           },
         );
@@ -164,7 +164,7 @@ export function withOutriderRoute<TArgs extends unknown[]>(
 
       const response = await handler(req, ...args);
       const nextHeaders = new Headers(response.headers);
-      nextHeaders.set("x-outrider-ips", decision.verdict);
+      nextHeaders.set("x-silvector-ips", decision.verdict);
       return new Response(response.body, {
         status: response.status,
         statusText: response.statusText,
@@ -180,7 +180,7 @@ export function withOutriderRoute<TArgs extends unknown[]>(
         host: url.host,
         path: `${url.pathname}${url.search}`,
         user_agent: headers["user-agent"] ?? "",
-        pass_token: headers["x-outrider-pass"] ?? null,
+        pass_token: headers["x-silvector-pass"] ?? null,
         price_cents: priceCents,
         status_code: response.status,
         latency_ms: Date.now() - started,

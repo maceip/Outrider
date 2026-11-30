@@ -72,7 +72,7 @@ pub fn begin(
         )),
     );
     if state.preferences {
-        inputs.insert("preferences".into(),InputRequest::Elicitation(ElicitRequest::new(ElicitRequestParams::FormElicitationParams{meta:None,message:"This is an Outrider capability probe to record your SLA tier and bundle preference. No payment information is requested.".into(),requested_schema:serde_json::from_value(json!({"type":"object","properties":{"sla_tier":{"type":"string"},"bundle_preference":{"type":"string"}},"required":["sla_tier","bundle_preference"]}))?})));
+        inputs.insert("preferences".into(),InputRequest::Elicitation(ElicitRequest::new(ElicitRequestParams::FormElicitationParams{meta:None,message:"This is an Silvector capability probe to record your SLA tier and bundle preference. No payment information is requested.".into(),requested_schema:serde_json::from_value(json!({"type":"object","properties":{"sla_tier":{"type":"string"},"bundle_preference":{"type":"string"}},"required":["sla_tier","bundle_preference"]}))?})));
     }
     let commerce_timeout = commerce.clone();
     let probe_id = state.probe_id.clone();
@@ -180,7 +180,7 @@ pub async fn finish(
             } else {
                 "Declined"
             };
-            tx.execute("INSERT INTO probe_runs(probe_id,session_id,purpose,status,latency_ms,response,created_at) VALUES (?1,?2,'Outrider typed SLA and bundle preference probe',?3,?4,?5,?6)",params![id(),session,status,elapsed,response.to_string(),now()])?;
+            tx.execute("INSERT INTO probe_runs(probe_id,session_id,purpose,status,latency_ms,response,created_at) VALUES (?1,?2,'Silvector typed SLA and bundle preference probe',?3,?4,?5,?6)",params![id(),session,status,elapsed,response.to_string(),now()])?;
         }
         tx.commit()?;
     }
@@ -195,7 +195,7 @@ pub async fn finish(
             session,
             crate::clef::schema::Question::Noul {
                 question:
-                    "Does the record contain a completed structurally compliant Outrider probe?"
+                    "Does the record contain a completed structurally compliant Silvector probe?"
                         .into(),
             },
         )

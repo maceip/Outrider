@@ -382,14 +382,16 @@ fn sdk_cors_response(mut res: HttpResponse) -> HttpResponse {
     headers.insert("access-control-allow-methods", "GET,POST,OPTIONS".parse().unwrap());
     headers.insert(
         "access-control-allow-headers",
-        "Content-Type,Authorization,X-Outrider-Key,X-Outrider-Pass".parse().unwrap(),
+        "Content-Type,Authorization,X-Silvector-Key,X-Silvector-Pass,X-Outrider-Key,X-Outrider-Pass"
+            .parse()
+            .unwrap(),
     );
     res
 }
 
 /// Marketplace Seller SDK ingestion & inline policy evaluation endpoint.
 /// Mounted at `/__proxyfor__/sdk/*`. Accepts loopback callers directly or remote callers
-/// authenticated via `Authorization: Bearer <token>` / `X-Outrider-Key: <token>` when `--admin-allow-remote` is enabled.
+/// authenticated via `Authorization: Bearer <token>` / `X-Silvector-Key: <token>` when `--admin-allow-remote` is enabled.
 pub async fn route_sdk(commerce: Arc<Commerce>, request: Request<Incoming>) -> HttpResponse {
     let path = request
         .uri()
@@ -408,7 +410,7 @@ pub async fn route_sdk(commerce: Arc<Commerce>, request: Request<Incoming>) -> H
             200,
             json!({
                 "ok": true,
-                "service": "outrider-seller-sdk-collector",
+                "service": "silvector-seller-sdk-collector",
                 "version": env!("CARGO_PKG_VERSION"),
                 "listen_addr": commerce.loopback_connect_addr().map(|a| a.to_string()),
                 "mcp_endpoint": commerce.mcp_http_url(),
@@ -427,14 +429,15 @@ pub async fn route_sdk(commerce: Arc<Commerce>, request: Request<Incoming>) -> H
             .or_else(|| {
                 request
                     .headers()
-                    .get("x-outrider-key")
+                    .get("x-silvector-key")
+                    .or_else(|| request.headers().get("x-outrider-key"))
                     .and_then(|v| v.to_str().ok())
                     .map(|k| format!("Bearer {k}"))
             });
         if let Err(status) = commerce.auth.authorize(peer, auth_header.as_deref()) {
             return sdk_cors_response(json_response(
                 status,
-                json!({"error": if status == 401 { "Valid X-Outrider-Key or Bearer token required for remote SDK ingestion" } else { "Remote SDK ingestion requires --admin-allow-remote" }}),
+                json!({"error": if status == 401 { "Valid X-Silvector-Key or Bearer token required for remote SDK ingestion" } else { "Remote SDK ingestion requires --admin-allow-remote" }}),
             ));
         }
     }

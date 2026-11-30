@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import test from "node:test";
 import {
-  OutriderPolicyError,
-  OutriderSellerClient,
-  createOutriderSellerMiddleware,
+  SilvectorPolicyError,
+  SilvectorSellerClient,
+  createSilvectorSellerMiddleware,
   wrapMcpTool,
   wrapShoppingAgentFetch,
 } from "../dist/index.js";
@@ -18,7 +18,7 @@ function startMockCollector() {
       const url = req.url ?? "/";
       if (url === "/__proxyfor__/sdk/health") {
         res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify({ ok: true, service: "outrider-seller-sdk-collector", version: "0.5.21" }));
+        res.end(JSON.stringify({ ok: true, service: "silvector-seller-sdk-collector", version: "0.5.21" }));
         return;
       }
       const body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
@@ -75,10 +75,10 @@ function startMockCollector() {
   });
 }
 
-test("OutriderSellerClient middleware, MCP tool guard, and shopping agent fetch", async () => {
+test("SilvectorSellerClient middleware, MCP tool guard, and shopping agent fetch", async () => {
   const collector = await startMockCollector();
   try {
-    const client = new OutriderSellerClient({
+    const client = new SilvectorSellerClient({
       collectorUrl: collector.url,
       sellerId: "acme-seller",
       mode: "enforce",
@@ -98,11 +98,11 @@ test("OutriderSellerClient middleware, MCP tool guard, and shopping agent fetch"
 
     await assert.rejects(
       () => guardedQuote({ sku: "headphones-x", discount: true, agent_id: "ChatGPT-User" }),
-      (err) => err instanceof OutriderPolicyError && err.httpStatus === 403,
+      (err) => err instanceof SilvectorPolicyError && err.httpStatus === 403,
     );
 
     // 2. Node HTTP middleware enforces IPS verdict inline
-    const mw = createOutriderSellerMiddleware({
+    const mw = createSilvectorSellerMiddleware({
       collectorUrl: collector.url,
       sellerId: "acme-seller",
       mode: "enforce",
@@ -127,16 +127,16 @@ test("OutriderSellerClient middleware, MCP tool guard, and shopping agent fetch"
         headers: { "user-agent": "ChatGPT-User/1.0" },
       });
       assert.equal(blocked.status, 403);
-      assert.equal(blocked.headers.get("x-outrider-ips"), "BLOCK");
+      assert.equal(blocked.headers.get("x-silvector-ips"), "BLOCK");
 
       const allowed = await fetch(`http://127.0.0.1:${sellerPort}/api/checkout?price_cents=24900`, {
         headers: { "user-agent": "ChatGPT-User/1.0" },
       });
       assert.equal(allowed.status, 200);
-      assert.equal(allowed.headers.get("x-outrider-ips"), "ALLOW");
+      assert.equal(allowed.headers.get("x-silvector-ips"), "ALLOW");
 
       // 3. Shopping agent fetch wrapper instruments outbound requests
-      const observeClient = new OutriderSellerClient({
+      const observeClient = new SilvectorSellerClient({
         collectorUrl: collector.url,
         sellerId: "acme-seller",
         mode: "observe",

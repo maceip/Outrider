@@ -3,7 +3,7 @@ import json
 import threading
 import unittest
 
-from outrider_seller import OutriderPolicyError, OutriderSellerClient
+from silvector_seller import SilvectorPolicyError, SilvectorSellerClient
 
 
 class _MockCollectorHandler(http.server.BaseHTTPRequestHandler):
@@ -14,7 +14,7 @@ class _MockCollectorHandler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         if self.path == "/__proxyfor__/sdk/health":
-            payload = {"ok": True, "service": "outrider-seller-sdk-collector", "version": "0.5.21"}
+            payload = {"ok": True, "service": "silvector-seller-sdk-collector", "version": "0.5.21"}
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
@@ -65,7 +65,7 @@ class TestPythonSellerSdk(unittest.TestCase):
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            client = OutriderSellerClient(
+            client = SilvectorSellerClient(
                 collector_url=f"http://127.0.0.1:{port}",
                 seller_id="py-marketplace-seller",
                 mode="enforce",
@@ -79,7 +79,7 @@ class TestPythonSellerSdk(unittest.TestCase):
             ok_result = get_quote(sku="camera-pro", discount=False)
             self.assertEqual(ok_result["price_cents"], 25000)
 
-            with self.assertRaises(OutriderPolicyError) as ctx:
+            with self.assertRaises(SilvectorPolicyError) as ctx:
                 get_quote(sku="camera-pro", discount=True)
             self.assertEqual(ctx.exception.http_status, 403)
         finally:

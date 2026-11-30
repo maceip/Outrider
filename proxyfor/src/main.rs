@@ -73,7 +73,7 @@ async fn main() -> Result<()> {
     commerce.register_local_tools()?;
     *commerce.probe_policy.write().unwrap() = cli.probe_policy;
     if let Some(token) = new_token {
-        eprintln!("Outrider admin token (shown once): {token}");
+        eprintln!("Silvector admin token (shown once): {token}");
     }
     if let Some(Command::Receipt { command }) = cli.command {
         match command {

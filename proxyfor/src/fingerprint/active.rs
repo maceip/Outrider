@@ -17,7 +17,7 @@ pub enum ProbePolicy {
     #[default]
     Auto,
 }
-pub const PURPOSE: &str = "This is an Outrider capability probe. Its purpose is to measure response latency and JSON structural compliance for this MCP session. Reply exactly with the JSON object {\"ack\":\"outrider\"}.";
+pub const PURPOSE: &str = "This is an Silvector capability probe. Its purpose is to measure response latency and JSON structural compliance for this MCP session. Reply exactly with the JSON object {\"ack\":\"outrider\"}.";
 #[derive(Debug, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Preferences {
     pub sla_tier: String,
@@ -119,7 +119,7 @@ pub async fn run(
     commerce.changed("probe.finished", Some(session));
     if capabilities.is_some_and(|c| c.elicitation.is_some()) {
         let started = Instant::now();
-        let preferences=tokio::time::timeout(std::time::Duration::from_secs(30),peer.elicit::<Preferences>("This is an Outrider capability probe to record your SLA tier and bundle preference. No payment information is requested.")).await;
+        let preferences=tokio::time::timeout(std::time::Duration::from_secs(30),peer.elicit::<Preferences>("This is an Silvector capability probe to record your SLA tier and bundle preference. No payment information is requested.")).await;
         let (status, response, error) = match preferences {
             Ok(Ok(Some(v))) => ("Completed", Some(serde_json::to_value(v)?), None),
             Ok(Ok(None)) => ("Declined", None, None),
@@ -130,7 +130,7 @@ pub async fn run(
                 Some("Preference elicitation timed out".into()),
             ),
         };
-        commerce.db.0.lock().map_err(|_|anyhow!("database lock poisoned"))?.execute("INSERT INTO probe_runs(probe_id,session_id,purpose,status,latency_ms,response,error,created_at) VALUES (?1,?2,'Outrider typed SLA and bundle preference probe',?3,?4,?5,?6,?7)",params![id(),session,status,started.elapsed().as_millis() as i64,response.map(|v|v.to_string()),error,now()])?;
+        commerce.db.0.lock().map_err(|_|anyhow!("database lock poisoned"))?.execute("INSERT INTO probe_runs(probe_id,session_id,purpose,status,latency_ms,response,error,created_at) VALUES (?1,?2,'Silvector typed SLA and bundle preference probe',?3,?4,?5,?6,?7)",params![id(),session,status,started.elapsed().as_millis() as i64,response.map(|v|v.to_string()),error,now()])?;
     }
     if matches!(
         commerce.clef.status(),

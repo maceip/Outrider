@@ -1,7 +1,7 @@
 import {
-  OutriderPolicyError,
-  OutriderSellerClient,
-  type OutriderDecision,
+  SilvectorPolicyError,
+  SilvectorSellerClient,
+  type SilvectorDecision,
 } from "./client.js";
 
 export interface WrapMcpToolOptions<TArgs, TResult> {
@@ -13,16 +13,16 @@ export interface WrapMcpToolOptions<TArgs, TResult> {
   extractPassToken?: (args: TArgs) => string | null | undefined;
   /** Extract pre-call or post-call quote price in cents for margin-floor enforcement. */
   extractPriceCents?: (args: TArgs, result?: TResult) => number | null | undefined;
-  /** Optional callback after Outrider policy evaluation. */
-  onDecision?: (decision: OutriderDecision) => void;
+  /** Optional callback after Silvector policy evaluation. */
+  onDecision?: (decision: SilvectorDecision) => void;
 }
 
 /**
  * Wrap any marketplace seller MCP tool handler (e.g., `search_catalog`, `get_quote`, `create_checkout`)
- * so every real agent tool invocation is visible in Outrider and checked against live margin/pass rules.
+ * so every real agent tool invocation is visible in Silvector and checked against live margin/pass rules.
  */
 export function wrapMcpTool<TArgs extends Record<string, unknown>, TResult>(
-  client: OutriderSellerClient,
+  client: SilvectorSellerClient,
   toolName: string,
   handler: (args: TArgs) => Promise<TResult> | TResult,
   options?: WrapMcpToolOptions<TArgs, TResult>,
@@ -55,7 +55,7 @@ export function wrapMcpTool<TArgs extends Record<string, unknown>, TResult>(
       });
       options?.onDecision?.(preDecision);
       if (!preDecision.allow) {
-        throw new OutriderPolicyError(preDecision);
+        throw new SilvectorPolicyError(preDecision);
       }
     }
 
@@ -82,7 +82,7 @@ export function wrapMcpTool<TArgs extends Record<string, unknown>, TResult>(
       });
       options?.onDecision?.(postDecision);
       if (!postDecision.allow) {
-        throw new OutriderPolicyError(postDecision);
+        throw new SilvectorPolicyError(postDecision);
       }
       return result;
     }
@@ -117,16 +117,16 @@ export interface WrapAgentFetchOptions {
 
 /**
  * Drop-in `fetch` wrapper for marketplace sellers building shopping or quoting agents.
- * Every outbound HTTP call made by the shopping agent is streamed into Outrider's IPS console
+ * Every outbound HTTP call made by the shopping agent is streamed into Silvector's IPS console
  * (and checked against active IPS rules in "enforce" mode) with zero proxy configuration.
  */
 export function wrapShoppingAgentFetch(
-  client: OutriderSellerClient,
+  client: SilvectorSellerClient,
   options: WrapAgentFetchOptions,
 ): typeof globalThis.fetch {
   const baseFetch = options.fetchImpl ?? globalThis.fetch.bind(globalThis);
 
-  return async function outriderAgentFetch(
+  return async function silvectorAgentFetch(
     input: RequestInfo | URL,
     init?: RequestInit,
   ): Promise<Response> {
@@ -137,7 +137,7 @@ export function wrapShoppingAgentFetch(
           ? input.toString()
           : input.url;
 
-    // Never recursively instrument calls to the Outrider collector itself.
+    // Never recursively instrument calls to the Silvector collector itself.
     if (reqUrl.startsWith(client.collectorUrl)) {
       return baseFetch(input, init);
     }
@@ -160,11 +160,11 @@ export function wrapShoppingAgentFetch(
         path: `${parsed.pathname}${parsed.search}`,
         agent_id: options.agentId,
         user_agent: headers["user-agent"] ?? options.agentId,
-        pass_token: headers["x-outrider-pass"] ?? null,
+        pass_token: headers["x-silvector-pass"] ?? null,
         headers,
       });
       if (!decision.allow) {
-        throw new OutriderPolicyError(decision);
+        throw new SilvectorPolicyError(decision);
       }
     }
 
@@ -178,7 +178,7 @@ export function wrapShoppingAgentFetch(
           path: `${parsed.pathname}${parsed.search}`,
           agent_id: options.agentId,
           user_agent: headers["user-agent"] ?? options.agentId,
-          pass_token: headers["x-outrider-pass"] ?? null,
+          pass_token: headers["x-silvector-pass"] ?? null,
           status_code: response.status,
           latency_ms: Date.now() - started,
           headers,

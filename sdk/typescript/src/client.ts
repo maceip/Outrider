@@ -1,16 +1,16 @@
-export type OutriderMode = "observe" | "enforce";
-export type OutriderProtocol = "SDK_HTTP" | "SDK_MCP" | "SDK_AGENT";
-export type OutriderVerdict = "ALLOW" | "ALERT" | "BLOCK" | "PASS_REQUIRED";
+export type SilvectorMode = "observe" | "enforce";
+export type SilvectorProtocol = "SDK_HTTP" | "SDK_MCP" | "SDK_AGENT";
+export type SilvectorVerdict = "ALLOW" | "ALERT" | "BLOCK" | "PASS_REQUIRED";
 
-export interface OutriderClientOptions {
-  /** Base URL of the running Outrider IPS / collector (e.g. "http://127.0.0.1:8081"). */
+export interface SilvectorClientOptions {
+  /** Base URL of the running Silvector IPS / collector (e.g. "http://127.0.0.1:8081"). */
   collectorUrl: string;
   /** Marketplace seller identifier (store slug, domain, or merchant ID). */
   sellerId: string;
-  /** Optional API key / admin bearer token when posting to a remote Outrider VPC collector. */
+  /** Optional API key / admin bearer token when posting to a remote Silvector VPC collector. */
   apiKey?: string;
   /** "observe" streams non-blocking telemetry; "enforce" evaluates IPS rules & blocks inline. */
-  mode?: OutriderMode;
+  mode?: SilvectorMode;
   /** Timeout in ms for collector evaluation calls (default: 1500ms). */
   timeoutMs?: number;
   /** If collector is unreachable in enforce mode, allow request by default (true) or block (false). */
@@ -19,8 +19,8 @@ export interface OutriderClientOptions {
   fetchImpl?: typeof globalThis.fetch;
 }
 
-export interface OutriderEventInput {
-  protocol?: OutriderProtocol;
+export interface SilvectorEventInput {
+  protocol?: SilvectorProtocol;
   method?: string;
   host?: string;
   path?: string;
@@ -34,9 +34,9 @@ export interface OutriderEventInput {
   payload?: Record<string, unknown>;
 }
 
-export interface OutriderDecision {
+export interface SilvectorDecision {
   event_id: number;
-  verdict: OutriderVerdict;
+  verdict: SilvectorVerdict;
   allow: boolean;
   pass_verified: boolean;
   matched_rule_id: string | null;
@@ -45,7 +45,7 @@ export interface OutriderDecision {
   reason: string;
 }
 
-export interface OutriderHealth {
+export interface SilvectorHealth {
   ok: boolean;
   service: string;
   version: string;
@@ -53,28 +53,28 @@ export interface OutriderHealth {
   mcp_endpoint?: string | null;
 }
 
-export class OutriderPolicyError extends Error {
-  readonly decision: OutriderDecision;
+export class SilvectorPolicyError extends Error {
+  readonly decision: SilvectorDecision;
   readonly httpStatus: number;
 
-  constructor(decision: OutriderDecision) {
+  constructor(decision: SilvectorDecision) {
     super(decision.reason);
-    this.name = "OutriderPolicyError";
+    this.name = "SilvectorPolicyError";
     this.decision = decision;
     this.httpStatus = decision.verdict === "PASS_REQUIRED" ? 402 : 403;
   }
 }
 
-export class OutriderSellerClient {
+export class SilvectorSellerClient {
   readonly collectorUrl: string;
   readonly sellerId: string;
-  readonly mode: OutriderMode;
+  readonly mode: SilvectorMode;
   readonly timeoutMs: number;
   readonly failOpen: boolean;
   private readonly apiKey?: string;
   private readonly fetchImpl: typeof globalThis.fetch;
 
-  constructor(options: OutriderClientOptions) {
+  constructor(options: SilvectorClientOptions) {
     this.collectorUrl = options.collectorUrl.replace(/\/+$/, "");
     this.sellerId = options.sellerId;
     this.apiKey = options.apiKey;
@@ -89,12 +89,12 @@ export class OutriderSellerClient {
       "content-type": "application/json",
     };
     if (this.apiKey) {
-      headers["x-outrider-key"] = this.apiKey;
+      headers["x-silvector-key"] = this.apiKey;
     }
     return headers;
   }
 
-  private normalizeBody(input: OutriderEventInput): Record<string, unknown> {
+  private normalizeBody(input: SilvectorEventInput): Record<string, unknown> {
     return {
       seller_id: this.sellerId,
       protocol: input.protocol ?? "SDK_HTTP",
@@ -112,18 +112,18 @@ export class OutriderSellerClient {
     };
   }
 
-  async health(): Promise<OutriderHealth> {
+  async health(): Promise<SilvectorHealth> {
     const res = await this.fetchImpl(`${this.collectorUrl}/__proxyfor__/sdk/health`, {
       method: "GET",
       signal: AbortSignal.timeout(this.timeoutMs),
     });
     if (!res.ok) {
-      throw new Error(`Outrider collector health failed with HTTP ${res.status}`);
+      throw new Error(`Silvector collector health failed with HTTP ${res.status}`);
     }
-    return (await res.json()) as OutriderHealth;
+    return (await res.json()) as SilvectorHealth;
   }
 
-  async evaluate(input: OutriderEventInput): Promise<OutriderDecision> {
+  async evaluate(input: SilvectorEventInput): Promise<SilvectorDecision> {
     try {
       const res = await this.fetchImpl(`${this.collectorUrl}/__proxyfor__/sdk/evaluate`, {
         method: "POST",
@@ -134,7 +134,7 @@ export class OutriderSellerClient {
       if (!res.ok) {
         throw new Error(`Collector returned HTTP ${res.status}`);
       }
-      return (await res.json()) as OutriderDecision;
+      return (await res.json()) as SilvectorDecision;
     } catch (err) {
       if (this.failOpen) {
         return {
@@ -152,7 +152,7 @@ export class OutriderSellerClient {
     }
   }
 
-  async ingest(events: OutriderEventInput | OutriderEventInput[]): Promise<{ accepted: number }> {
+  async ingest(events: SilvectorEventInput | SilvectorEventInput[]): Promise<{ accepted: number }> {
     const batch = Array.isArray(events) ? events : [events];
     const body =
       batch.length === 1

@@ -1,4 +1,4 @@
-"""Outrider Marketplace Seller SDK (zero external dependencies)."""
+"""Silvector Marketplace Seller SDK (zero external dependencies)."""
 from __future__ import annotations
 
 import functools
@@ -13,7 +13,7 @@ T = TypeVar("T")
 
 
 @dataclass(frozen=True)
-class OutriderDecision:
+class SilvectorDecision:
     event_id: int
     verdict: str  # ALLOW | ALERT | BLOCK | PASS_REQUIRED
     allow: bool
@@ -24,17 +24,17 @@ class OutriderDecision:
     reason: str
 
 
-class OutriderPolicyError(PermissionError):
-    """Raised in enforce mode when an Outrider IPS rule blocks or requires a pass."""
+class SilvectorPolicyError(PermissionError):
+    """Raised in enforce mode when an Silvector IPS rule blocks or requires a pass."""
 
-    def __init__(self, decision: OutriderDecision) -> None:
+    def __init__(self, decision: SilvectorDecision) -> None:
         super().__init__(decision.reason)
         self.decision = decision
         self.http_status = 402 if decision.verdict == "PASS_REQUIRED" else 403
 
 
-class OutriderSellerClient:
-    """Drop-in client connecting marketplace seller APIs, MCP tools, and shopping agents to Outrider."""
+class SilvectorSellerClient:
+    """Drop-in client connecting marketplace seller APIs, MCP tools, and shopping agents to Silvector."""
 
     def __init__(
         self,
@@ -56,7 +56,7 @@ class OutriderSellerClient:
     def _headers(self) -> dict[str, str]:
         headers = {"Content-Type": "application/json"}
         if self.api_key:
-            headers["X-Outrider-Key"] = self.api_key
+            headers["X-Silvector-Key"] = self.api_key
         return headers
 
     def _post_json(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
@@ -91,10 +91,10 @@ class OutriderSellerClient:
             "payload": event.get("payload") or {},
         }
 
-    def evaluate(self, event: dict[str, Any]) -> OutriderDecision:
+    def evaluate(self, event: dict[str, Any]) -> SilvectorDecision:
         try:
             raw = self._post_json("/__proxyfor__/sdk/evaluate", self._normalize(event))
-            return OutriderDecision(
+            return SilvectorDecision(
                 event_id=int(raw.get("event_id", 0)),
                 verdict=str(raw.get("verdict", "ALLOW")),
                 allow=bool(raw.get("allow", True)),
@@ -106,7 +106,7 @@ class OutriderSellerClient:
             )
         except Exception as exc:
             if self.fail_open:
-                return OutriderDecision(
+                return SilvectorDecision(
                     event_id=0,
                     verdict="ALLOW",
                     allow=True,
@@ -156,7 +156,7 @@ class OutriderSellerClient:
                         }
                     )
                     if not decision.allow:
-                        raise OutriderPolicyError(decision)
+                        raise SilvectorPolicyError(decision)
 
                 result = fn(*args, **kwargs)
                 post_price = (
@@ -181,7 +181,7 @@ class OutriderSellerClient:
                         }
                     )
                     if not post_decision.allow:
-                        raise OutriderPolicyError(post_decision)
+                        raise SilvectorPolicyError(post_decision)
                 elif self.mode == "observe":
                     try:
                         self.ingest(
@@ -206,10 +206,10 @@ class OutriderSellerClient:
         return decorator
 
 
-def outrider_asgi_middleware(client: OutriderSellerClient):
+def silvector_asgi_middleware(client: SilvectorSellerClient):
     """Drop-in ASGI middleware factory compatible with FastAPI and Starlette seller APIs."""
 
-    class OutriderASGIMiddleware:
+    class SilvectorASGIMiddleware:
         def __init__(self, app: Any) -> None:
             self.app = app
 
@@ -233,7 +233,7 @@ def outrider_asgi_middleware(client: OutriderSellerClient):
                 "host": raw_headers.get("host", client.seller_id),
                 "path": scope.get("path", "/"),
                 "user_agent": raw_headers.get("user-agent", ""),
-                "pass_token": raw_headers.get("x-outrider-pass"),
+                "pass_token": raw_headers.get("x-silvector-pass"),
                 "headers": raw_headers,
             }
 
@@ -255,7 +255,7 @@ def outrider_asgi_middleware(client: OutriderSellerClient):
                             "status": status,
                             "headers": [
                                 (b"content-type", b"application/json"),
-                                (b"x-outrider-ips", decision.verdict.encode("ascii")),
+                                (b"x-silvector-ips", decision.verdict.encode("ascii")),
                             ],
                         }
                     )
@@ -279,12 +279,12 @@ def outrider_asgi_middleware(client: OutriderSellerClient):
                 except Exception:
                     pass
 
-    return OutriderASGIMiddleware
+    return SilvectorASGIMiddleware
 
 
 __all__ = [
-    "OutriderDecision",
-    "OutriderPolicyError",
-    "OutriderSellerClient",
-    "outrider_asgi_middleware",
+    "SilvectorDecision",
+    "SilvectorPolicyError",
+    "SilvectorSellerClient",
+    "silvector_asgi_middleware",
 ]

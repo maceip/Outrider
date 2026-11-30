@@ -1,22 +1,22 @@
 #!/usr/bin/env node
 /**
- * Fires 100% REAL TCP/HTTP traffic through BOTH Outrider shapes:
- *   Shape 1 (VPC / Network Proxy IPS): raw HTTP requests routed through Outrider's forward proxy
+ * Fires 100% REAL TCP/HTTP traffic through BOTH Silvector shapes:
+ *   Shape 1 (VPC / Network Proxy IPS): raw HTTP requests routed through Silvector's forward proxy
  *   Shape 2 (Marketplace Seller SDK): real shopping-agent calls hitting a live SDK-instrumented storefront
  */
 import http from "node:http";
-import { OutriderSellerClient, wrapShoppingAgentFetch } from "../../typescript/dist/index.js";
+import { SilvectorSellerClient, wrapShoppingAgentFetch } from "../../typescript/dist/index.js";
 import { startSellerStorefront } from "./seller-server.mjs";
 
-const OUTRIDER_URL = process.env.OUTRIDER_URL ?? "http://127.0.0.1:8081";
-const parsedOutrider = new URL(OUTRIDER_URL);
+const SILVECTOR_URL = process.env.SILVECTOR_URL ?? "http://127.0.0.1:8081";
+const parsedSilvector = new URL(SILVECTOR_URL);
 
 function sendViaHttpProxy(targetUrl, headers = {}) {
   return new Promise((resolve, reject) => {
     const req = http.request(
       {
-        host: parsedOutrider.hostname,
-        port: Number(parsedOutrider.port || 80),
+        host: parsedSilvector.hostname,
+        port: Number(parsedSilvector.port || 80),
         method: "GET",
         path: targetUrl,
         headers: {
@@ -30,7 +30,7 @@ function sendViaHttpProxy(targetUrl, headers = {}) {
         res.on("end", () => {
           resolve({
             status: res.statusCode,
-            ipsHeader: res.headers["x-outrider-ips"] ?? null,
+            ipsHeader: res.headers["x-silvector-ips"] ?? null,
             body: Buffer.concat(chunks).toString("utf8").slice(0, 180),
           });
         });
@@ -45,9 +45,9 @@ async function main() {
   const storefront = await startSellerStorefront(0);
   try {
     console.log(`[live-traffic] Storefront listening on ${storefront.url}`);
-    console.log(`[live-traffic] Outrider collector & proxy: ${OUTRIDER_URL}`);
+    console.log(`[live-traffic] Silvector collector & proxy: ${SILVECTOR_URL}`);
 
-    // Shape 1: Real traffic routed through the Outrider HTTP network proxy
+    // Shape 1: Real traffic routed through the Silvector HTTP network proxy
     const proxy1 = await sendViaHttpProxy(`${storefront.url}/api/catalog`, {
       "user-agent": "ChatGPT-User/1.0 (+https://openai.com/bot)",
     });
@@ -65,7 +65,7 @@ async function main() {
     console.log(
       "[Shape 2 · Seller SDK] ClaudeBot -> /api/checkout ($149):",
       directLow.status,
-      directLow.headers.get("x-outrider-ips"),
+      directLow.headers.get("x-silvector-ips"),
     );
 
     const directHigh = await fetch(`${storefront.url}/api/checkout?sku=PRO-ANC-900&offer_cents=24900`, {
@@ -74,12 +74,12 @@ async function main() {
     console.log(
       "[Shape 2 · Seller SDK] ChatGPT-User -> /api/checkout ($249):",
       directHigh.status,
-      directHigh.headers.get("x-outrider-ips"),
+      directHigh.headers.get("x-silvector-ips"),
     );
 
     // Shape 2b: Seller-built shopping agent wrapping outbound fetch
-    const observeClient = new OutriderSellerClient({
-      collectorUrl: OUTRIDER_URL,
+    const observeClient = new SilvectorSellerClient({
+      collectorUrl: SILVECTOR_URL,
       sellerId: "meridian-marketplace.shop",
       mode: "observe",
     });
@@ -90,7 +90,7 @@ async function main() {
     console.log("[Shape 2 · Seller Agent Fetch] meridian-pricing-agent -> /api/catalog:", agentRes.status);
 
     await new Promise((r) => setTimeout(r, 120));
-    console.log(`[live-traffic] Done! Inspect real captured flows at ${OUTRIDER_URL}/__proxyfor__/`);
+    console.log(`[live-traffic] Done! Inspect real captured flows at ${SILVECTOR_URL}/__proxyfor__/`);
   } finally {
     await new Promise((r) => storefront.server.close(() => r()));
   }

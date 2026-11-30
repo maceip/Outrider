@@ -73,7 +73,7 @@ pub fn classify_agent(
         return explicit.to_owned();
     }
     if let Some(obj) = headers.as_object() {
-        for key in ["x-agent-id", "x-outrider-agent", "x-shopping-agent"] {
+        for key in ["x-agent-id", "x-silvector-agent", "x-outrider-agent", "x-shopping-agent"] {
             for (k, v) in obj {
                 if k.eq_ignore_ascii_case(key)
                     && let Some(val) = v.as_str().map(str::trim).filter(|s| !s.is_empty())
@@ -471,7 +471,7 @@ pub fn evaluate_only(commerce: &Commerce, ctx: &InspectContext) -> Result<IpsDec
                         matched_rule_name: Some(rule.name.clone()),
                         agent_family,
                         reason: format!(
-                            "Ed25519 capability pass required by rule '{}' (supply X-Outrider-Pass)",
+                            "Ed25519 capability pass required by rule '{}' (supply X-Silvector-Pass)",
                             rule.name
                         ),
                     }
@@ -761,7 +761,10 @@ pub fn parse_sdk_context(body: &Value) -> InspectContext {
                 .as_object()
                 .and_then(|map| {
                     map.iter()
-                        .find(|(k, _)| k.eq_ignore_ascii_case("x-outrider-pass"))
+                        .find(|(k, _)| {
+                            k.eq_ignore_ascii_case("x-silvector-pass")
+                                || k.eq_ignore_ascii_case("x-outrider-pass")
+                        })
                         .and_then(|(_, v)| v.as_str())
                         .map(str::to_owned)
                 })

@@ -1,6 +1,6 @@
-# Outrider Documentation
+# Silvector Documentation
 
-Structured documentation, presentations, architecture specs, and validation artifacts for Outrider (Agentic Commerce Control Plane for Marketplace Sellers).
+Structured documentation, presentations, architecture specs, and validation artifacts for Silvector (Agentic Commerce Control Plane for Marketplace Sellers).
 
 ## Structure
 

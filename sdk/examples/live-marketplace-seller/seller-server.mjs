@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * Real Marketplace Seller HTTP Storefront instrumented with @outrider/seller-sdk (Shape 2).
- * Listens on a real TCP port (default 127.0.0.1:4100) and enforces live Outrider IPS policies.
+ * Real Marketplace Seller HTTP Storefront instrumented with @silvector/seller-sdk (Shape 2).
+ * Listens on a real TCP port (default 127.0.0.1:4100) and enforces live Silvector IPS policies.
  */
 import http from "node:http";
-import { createOutriderSellerMiddleware } from "../../typescript/dist/index.js";
+import { createSilvectorSellerMiddleware } from "../../typescript/dist/index.js";
 
-const OUTRIDER_URL = process.env.OUTRIDER_URL ?? "http://127.0.0.1:8081";
+const SILVECTOR_URL = process.env.SILVECTOR_URL ?? "http://127.0.0.1:8081";
 const PORT = Number(process.env.SELLER_PORT ?? "4100");
 const SELLER_ID = process.env.SELLER_ID ?? "meridian-marketplace.shop";
 
@@ -16,8 +16,8 @@ const CATALOG = [
   { sku: "DESK-MIC-X", title: "Broadcast XLR Dynamic Mic", list_price_cents: 29900, floor_cents: 25000, stock: 12 },
 ];
 
-const outriderMiddleware = createOutriderSellerMiddleware({
-  collectorUrl: OUTRIDER_URL,
+const silvectorMiddleware = createSilvectorSellerMiddleware({
+  collectorUrl: SILVECTOR_URL,
   sellerId: SELLER_ID,
   mode: "enforce",
   extractPriceCents: (req) => {
@@ -38,7 +38,7 @@ const outriderMiddleware = createOutriderSellerMiddleware({
 
 export function startSellerStorefront(port = PORT) {
   const server = http.createServer((req, res) => {
-    void outriderMiddleware(req, res, () => {
+    void silvectorMiddleware(req, res, () => {
       const parsed = new URL(req.url ?? "/", `http://${SELLER_ID}`);
 
       if (parsed.pathname === "/api/catalog") {
@@ -95,5 +95,5 @@ export function startSellerStorefront(port = PORT) {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const started = await startSellerStorefront(PORT);
-  console.log(`[seller-storefront] Listening on ${started.url} -> Outrider SDK collector ${OUTRIDER_URL}`);
+  console.log(`[seller-storefront] Listening on ${started.url} -> Silvector SDK collector ${SILVECTOR_URL}`);
 }

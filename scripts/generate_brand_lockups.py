@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate Outrider logo + wordmark lockups and ad/social icon kits from master brand marks."""
+"""Generate Silvector logo + wordmark lockups and ad/social icon kits from master brand marks."""
 from __future__ import annotations
 
 import pathlib
@@ -25,7 +25,7 @@ FG_LIGHT = (236, 234, 228, 255)    # #ECEAE4
 FG_MUTED = (168, 166, 158, 255)    # #A8A69E
 FG_DARK = (12, 13, 15, 255)        # #0C0D0F
 FG_DARK_MUTED = (90, 93, 100, 255)
-ACCENT = (198, 208, 42, 255)       # Outrider chartreuse-gold
+ACCENT = (198, 208, 42, 255)       # Silvector chartreuse-gold
 
 
 def load_trimmed_mark(theme: str, size: int) -> Image.Image:
@@ -69,10 +69,10 @@ def make_horizontal_lockup(theme: str, with_bg: bool) -> None:
     draw = ImageDraw.Draw(canvas)
     mark = load_trimmed_mark(theme, 236)
 
-    font_word = ImageFont.truetype(FONT_BOLD, 146)
+    font_word = ImageFont.truetype(FONT_BOLD, 140)
     font_sub = ImageFont.truetype(FONT_MEDIUM, 28)
 
-    word = "OUTRIDER"
+    word = "SILVECTOR"
     tracking_word = 14
     widths = [draw.textbbox((0, 0), ch, font=font_word)[2] for ch in word]
     word_w = sum(widths) + tracking_word * (len(word) - 1)
@@ -84,7 +84,7 @@ def make_horizontal_lockup(theme: str, with_bg: bool) -> None:
     canvas.alpha_composite(mark, (start_x, mark_y))
 
     text_x = start_x + mark.width + gap
-    draw_tracked_text(draw, (text_x, 120), word, font_word, fg, tracking=tracking_word)
+    draw_tracked_text(draw, (text_x, 122), word, font_word, fg, tracking=tracking_word)
     draw_tracked_text(
         draw,
         (text_x + 4, 268),
@@ -95,7 +95,7 @@ def make_horizontal_lockup(theme: str, with_bg: bool) -> None:
     )
 
     suffix = f"{theme}-bg" if with_bg else theme
-    canvas.save(LOCKUPS_DIR / f"outrider-lockup-horizontal-{suffix}.png")
+    canvas.save(LOCKUPS_DIR / f"silvector-lockup-horizontal-{suffix}.png")
 
 
 def make_stacked_lockup(theme: str) -> None:
@@ -108,9 +108,9 @@ def make_stacked_lockup(theme: str) -> None:
     mark = load_trimmed_mark(theme, 460)
     canvas.alpha_composite(mark, ((w - mark.width) // 2, 130))
 
-    font_word = ImageFont.truetype(FONT_BOLD, 118)
+    font_word = ImageFont.truetype(FONT_BOLD, 112)
     font_sub = ImageFont.truetype(FONT_MEDIUM, 24)
-    draw_tracked_text(draw, (0, 650), "OUTRIDER", font_word, fg, tracking=14, anchor_center_x=w // 2)
+    draw_tracked_text(draw, (0, 650), "SILVECTOR", font_word, fg, tracking=14, anchor_center_x=w // 2)
     draw_tracked_text(
         draw,
         (0, 782),
@@ -120,7 +120,7 @@ def make_stacked_lockup(theme: str) -> None:
         tracking=6,
         anchor_center_x=w // 2,
     )
-    canvas.save(LOCKUPS_DIR / f"outrider-lockup-stacked-{theme}.png")
+    canvas.save(LOCKUPS_DIR / f"silvector-lockup-stacked-{theme}.png")
 
 
 def write_wordmark_svgs() -> None:
@@ -128,12 +128,12 @@ def write_wordmark_svgs() -> None:
         ("dark", "#ECEAE4", "#A8A69E"),
         ("light", "#0C0D0F", "#5A5D64"),
     ]:
-        svg = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 180" fill="none">
-  <text x="12" y="108" fill="{fg}" font-family="SF Pro Display, SF Compact Display, Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="108" font-weight="700" letter-spacing="14">OUTRIDER</text>
+        svg = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 180" fill="none">
+  <text x="12" y="108" fill="{fg}" font-family="SF Pro Display, SF Compact Display, Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="104" font-weight="700" letter-spacing="14">SILVECTOR</text>
   <text x="18" y="152" fill="{sub}" font-family="SF Pro Text, Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="22" font-weight="500" letter-spacing="6">AGENTIC COMMERCE CONTROL PLANE</text>
 </svg>
 """
-        (LOCKUPS_DIR / f"outrider-wordmark-{theme}.svg").write_text(svg, encoding="utf-8")
+        (LOCKUPS_DIR / f"silvector-wordmark-{theme}.svg").write_text(svg, encoding="utf-8")
 
 
 def make_ad_icon_badge(theme: str, size: int = 512) -> None:
@@ -152,7 +152,7 @@ def make_ad_icon_badge(theme: str, size: int = 512) -> None:
     )
     mark = load_trimmed_mark(theme, int(size * 0.66))
     canvas.alpha_composite(mark, ((size - mark.width) // 2, (size - mark.height) // 2))
-    canvas.save(ADS_DIR / f"outrider-ad-icon-badge-{size}-{theme}.png")
+    canvas.save(ADS_DIR / f"silvector-ad-icon-badge-{size}-{theme}.png")
 
 
 def make_avatar(theme: str = "dark", size: int = 400) -> None:
@@ -160,7 +160,7 @@ def make_avatar(theme: str = "dark", size: int = 400) -> None:
     canvas = Image.new("RGBA", (size, size), bg)
     mark = load_trimmed_mark(theme, int(size * 0.68))
     canvas.alpha_composite(mark, ((size - mark.width) // 2, (size - mark.height) // 2))
-    canvas.save(ADS_DIR / f"outrider-avatar-{size}-{theme}.png")
+    canvas.save(ADS_DIR / f"silvector-avatar-{size}-{theme}.png")
 
 
 def make_square_ad(theme: str) -> None:
@@ -174,20 +174,19 @@ def make_square_ad(theme: str) -> None:
     canvas = Image.new("RGBA", (w, h), bg)
     draw = ImageDraw.Draw(canvas)
 
-    # Outer architectural frame
     draw.rounded_rectangle([44, 44, w - 44, h - 44], radius=36, fill=card, outline=line, width=2)
     draw.rectangle([96, 96, 224, 100], fill=ACCENT)
 
-    mark = load_trimmed_mark(theme, 260)
-    canvas.alpha_composite(mark, (96, 148))
+    mark = load_trimmed_mark(theme, 250)
+    canvas.alpha_composite(mark, (96, 152))
 
-    font_word = ImageFont.truetype(FONT_BOLD, 88)
+    font_word = ImageFont.truetype(FONT_BOLD, 84)
     font_kicker = ImageFont.truetype(FONT_MEDIUM, 24)
     font_head = ImageFont.truetype(FONT_SEMIBOLD, 66)
     font_sub = ImageFont.truetype(FONT_REGULAR, 29)
 
-    draw_tracked_text(draw, (396, 206), "OUTRIDER", font_word, fg, tracking=10)
-    draw_tracked_text(draw, (400, 304), "MARKETPLACE SELLER CONTROL PLANE", font_kicker, muted, tracking=4)
+    draw_tracked_text(draw, (384, 208), "SILVECTOR", font_word, fg, tracking=9)
+    draw_tracked_text(draw, (388, 304), "MARKETPLACE SELLER CONTROL PLANE", font_kicker, muted, tracking=4)
 
     draw.line([(96, 476), (w - 96, 476)], fill=line, width=2)
 
@@ -196,7 +195,7 @@ def make_square_ad(theme: str) -> None:
 
     draw.text(
         (96, 760),
-        "VPC Network Proxy IPS  ·  Drop-in Marketplace Seller SDK",
+        "Silvector MCP Gateway  ·  Drop-in Seller SDK",
         font=font_sub,
         fill=muted,
     )
@@ -208,8 +207,8 @@ def make_square_ad(theme: str) -> None:
     )
 
     draw.line([(96, 932), (w - 96, 932)], fill=line, width=2)
-    draw_tracked_text(draw, (96, 962), "LOCAL-FIRST  ·  ZERO-CODE VPC OR 3-LINE SDK", font_kicker, ACCENT if theme == "dark" else fg, tracking=5)
-    canvas.save(ADS_DIR / f"outrider-ad-square-1080-{theme}.png")
+    draw_tracked_text(draw, (96, 962), "LOCAL-FIRST  ·  ZERO-CODE GATEWAY OR 3-LINE SDK", font_kicker, ACCENT if theme == "dark" else fg, tracking=4)
+    canvas.save(ADS_DIR / f"silvector-ad-square-1080-{theme}.png")
 
 
 def make_og_card(theme: str = "dark") -> None:
@@ -228,21 +227,21 @@ def make_og_card(theme: str = "dark") -> None:
     mark = load_trimmed_mark(theme, 250)
     canvas.alpha_composite(mark, (w - 340, (h - mark.height) // 2))
 
-    font_word = ImageFont.truetype(FONT_BOLD, 74)
+    font_word = ImageFont.truetype(FONT_BOLD, 72)
     font_kicker = ImageFont.truetype(FONT_MEDIUM, 22)
     font_head = ImageFont.truetype(FONT_SEMIBOLD, 46)
     font_sub = ImageFont.truetype(FONT_REGULAR, 28)
 
-    draw_tracked_text(draw, (80, 118), "OUTRIDER", font_word, fg, tracking=10)
+    draw_tracked_text(draw, (80, 118), "SILVECTOR", font_word, fg, tracking=10)
     draw_tracked_text(draw, (84, 206), "FOR MARKETPLACE SELLERS", font_kicker, ACCENT, tracking=5)
 
-    draw.text((80, 276), "IPS + SDK for Agentic Commerce", font=font_head, fill=fg)
+    draw.text((80, 276), "MCP Gateway + Seller SDK", font=font_head, fill=fg)
     draw.text((80, 356), "Fingerprint AI shopping agents across live wire traffic", font=font_sub, fill=muted)
     draw.text((80, 398), "or a 3-line seller SDK. Enforce floors & signed passes.", font=font_sub, fill=muted)
 
     draw.line([(80, 496), (780, 496)], fill=line, width=2)
-    draw_tracked_text(draw, (80, 524), "SHAPE 1: VPC PROXY IPS   ·   SHAPE 2: SELLER SDK", font_kicker, muted, tracking=4)
-    canvas.save(ADS_DIR / f"outrider-social-og-1200x630-{theme}.png")
+    draw_tracked_text(draw, (80, 524), "SHAPE 1: MCP GATEWAY   ·   SHAPE 2: SELLER SDK", font_kicker, muted, tracking=4)
+    canvas.save(ADS_DIR / f"silvector-social-og-1200x630-{theme}.png")
 
 
 def make_banner(theme: str = "dark") -> None:
@@ -260,18 +259,18 @@ def make_banner(theme: str = "dark") -> None:
     mark = load_trimmed_mark(theme, 168)
     canvas.alpha_composite(mark, (72, (h - mark.height) // 2))
 
-    font_word = ImageFont.truetype(FONT_BOLD, 92)
+    font_word = ImageFont.truetype(FONT_BOLD, 88)
     font_sub = ImageFont.truetype(FONT_MEDIUM, 24)
-    draw_tracked_text(draw, (286, 78), "OUTRIDER", font_word, fg, tracking=12)
+    draw_tracked_text(draw, (286, 78), "SILVECTOR", font_word, fg, tracking=12)
     draw_tracked_text(
         draw,
         (290, 186),
-        "NETWORK IPS + SELLER SDK FOR AGENTIC COMMERCE",
+        "MCP GATEWAY + SELLER SDK FOR AGENTIC COMMERCE",
         font_sub,
         muted,
         tracking=5,
     )
-    canvas.save(ADS_DIR / f"outrider-ad-banner-1200x300-{theme}.png")
+    canvas.save(ADS_DIR / f"silvector-ad-banner-1200x300-{theme}.png")
 
 
 def main() -> None:
@@ -290,7 +289,7 @@ def main() -> None:
     make_avatar("light", 400)
     make_og_card("dark")
     make_banner("dark")
-    print("[brand] Generated lockups and ad assets:")
+    print("[brand] Generated Silvector lockups and ad assets:")
     for d in (LOCKUPS_DIR, ADS_DIR):
         for p in sorted(d.iterdir()):
             print(" ", p.relative_to(ROOT))

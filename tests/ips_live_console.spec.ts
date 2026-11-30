@@ -16,7 +16,7 @@ if (
 }
 
 const ROOT = path.resolve(import.meta.dirname, "..");
-const DEBUG_BIN = path.join(ROOT, "target/debug/outrider");
+const DEBUG_BIN = path.join(ROOT, "target/debug/silvector");
 const SHOT_DIR = path.join(ROOT, "docs/validation/ips-live-e2e");
 
 async function pickFreePort(): Promise<number> {
@@ -62,7 +62,7 @@ function sendViaProxy(
         res.on("end", () =>
           resolve({
             status: res.statusCode ?? 0,
-            ipsHeader: (res.headers["x-outrider-ips"] as string | undefined) ?? null,
+            ipsHeader: (res.headers["x-silvector-ips"] as string | undefined) ?? null,
           }),
         );
       },
@@ -75,7 +75,7 @@ function sendViaProxy(
 test("Live IPS Console + Shape 1 VPC Proxy + Shape 2 Marketplace Seller SDK E2E", async ({
   page,
 }) => {
-  const configDir = await mkdtemp(path.join(tmpdir(), "outrider-ips-e2e-"));
+  const configDir = await mkdtemp(path.join(tmpdir(), "silvector-ips-e2e-"));
   const port = await pickFreePort();
   const baseUrl = `http://localhost:${port}`;
   const nativeMacos = path.join(ROOT, "native/macos");
@@ -107,9 +107,11 @@ test("Live IPS Console + Shape 1 VPC Proxy + Shape 2 Marketplace Seller SDK E2E"
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${baseUrl}/__proxyfor__/`, { waitUntil: "domcontentloaded" });
 
-    // 1. Verify empty live IPS state (zero synthetic/scripted rows!)
+    // 1. Verify empty live IPS state (zero synthetic/scripted rows & zero Outrider branding!)
     await expect(page.getByText("Listening for Real Network & SDK Traffic")).toBeVisible();
     await expect(page.getByText("audioshop", { exact: false })).toHaveCount(0);
+    await expect(page.getByText("Outrider", { exact: false })).toHaveCount(0);
+    await expect(page.getByText("Silvector", { exact: true }).first()).toBeVisible();
 
     const ipsTabs = page.locator('[aria-label="IPS console view"]');
 
@@ -138,12 +140,12 @@ test("Live IPS Console + Shape 1 VPC Proxy + Shape 2 Marketplace Seller SDK E2E"
     expect(ipsStateBefore.rules[0].enabled).toBe(true);
 
     // 3. Fire REAL TCP traffic across Shape 1 (Proxy) & Shape 2 (Seller SDK storefront)
-    process.env.OUTRIDER_URL = `http://127.0.0.1:${port}`;
+    process.env.SILVECTOR_URL = `http://127.0.0.1:${port}`;
     // Re-import dynamically or run against explicit collector using custom storefront middleware
-    const { createOutriderSellerMiddleware } = await import(
+    const { createSilvectorSellerMiddleware } = await import(
       "../sdk/typescript/dist/index.js"
     );
-    const mw = createOutriderSellerMiddleware({
+    const mw = createSilvectorSellerMiddleware({
       collectorUrl: `http://127.0.0.1:${port}`,
       sellerId: "meridian-marketplace.shop",
       mode: "enforce",
@@ -175,14 +177,14 @@ test("Live IPS Console + Shape 1 VPC Proxy + Shape 2 Marketplace Seller SDK E2E"
       headers: { "user-agent": "ClaudeBot/1.0" },
     });
     expect(blockedSdk.status).toBe(403);
-    expect(blockedSdk.headers.get("x-outrider-ips")).toBe("BLOCK");
+    expect(blockedSdk.headers.get("x-silvector-ips")).toBe("BLOCK");
 
     // Shape 2: Above-floor $249 checkout hitting SDK storefront -> real 200 ALLOW
     const allowedSdk = await fetch(`${storefront.url}/api/checkout?offer_cents=24900`, {
       headers: { "user-agent": "ChatGPT-User/1.0" },
     });
     expect(allowedSdk.status).toBe(200);
-    expect(allowedSdk.headers.get("x-outrider-ips")).toBe("ALLOW");
+    expect(allowedSdk.headers.get("x-silvector-ips")).toBe("ALLOW");
 
     // 4. Switch back to Live IPS tab and assert real flows + dissector + 1-click Block Agent
     await ipsTabs.getByText("Live IPS", { exact: true }).click();
@@ -218,10 +220,11 @@ test("Live IPS Console + Shape 1 VPC Proxy + Shape 2 Marketplace Seller SDK E2E"
     ).href;
     await page.goto(deckUrl, { waitUntil: "load" });
     await expect(page.getByText("Visibility & Margin Control")).toBeVisible();
+    await expect(page.getByText("Outrider", { exact: false })).toHaveCount(0);
     await page.screenshot({ path: path.join(SHOT_DIR, "mukesh-deck-slide1.png") });
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
-    await expect(page.getByText("Two ways for a marketplace seller")).toBeVisible();
+    await expect(page.getByText("The Silvector MCP Gateway")).toBeVisible();
     await page.screenshot({ path: path.join(SHOT_DIR, "mukesh-deck-slide3.png") });
   } finally {
     if (storefront) {

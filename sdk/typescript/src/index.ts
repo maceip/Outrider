@@ -1,18 +1,18 @@
 export {
-  OutriderPolicyError,
-  OutriderSellerClient,
-  type OutriderClientOptions,
-  type OutriderDecision,
-  type OutriderEventInput,
-  type OutriderHealth,
-  type OutriderMode,
-  type OutriderProtocol,
-  type OutriderVerdict,
+  SilvectorPolicyError,
+  SilvectorSellerClient,
+  type SilvectorClientOptions,
+  type SilvectorDecision,
+  type SilvectorEventInput,
+  type SilvectorHealth,
+  type SilvectorMode,
+  type SilvectorProtocol,
+  type SilvectorVerdict,
 } from "./client.js";
 
 export {
-  createOutriderSellerMiddleware,
-  withOutriderRoute,
+  createSilvectorSellerMiddleware,
+  withSilvectorRoute,
   type SellerMiddlewareOptions,
 } from "./middleware.js";
 

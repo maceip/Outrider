@@ -432,7 +432,7 @@ fn restart_agent_if_requested(agent_id: &str) -> Result<(bool, String)> {
                 Ok((
                     ok,
                     if ok {
-                        "Restarted Claude Desktop with Outrider MCP enabled.".into()
+                        "Restarted Claude Desktop with Silvector MCP enabled.".into()
                     } else {
                         "Configuration saved. Restart Claude Desktop manually to reload MCP servers.".into()
                     },
@@ -454,7 +454,7 @@ fn restart_agent_if_requested(agent_id: &str) -> Result<(bool, String)> {
                     if candidate.is_file() && Command::new(&candidate).spawn().is_ok() {
                         return Ok((
                             true,
-                            "Restarted Claude Desktop with Outrider MCP enabled.".into(),
+                            "Restarted Claude Desktop with Silvector MCP enabled.".into(),
                         ));
                     }
                 }
@@ -483,7 +483,7 @@ fn restart_agent_if_requested(agent_id: &str) -> Result<(bool, String)> {
                 std::thread::sleep(Duration::from_millis(600));
                 let open = Command::new("open").args(["-a", "Codex"]).status();
                 if quit.is_ok_and(|s| s.success()) && open.is_ok_and(|s| s.success()) {
-                    return Ok((true, "Restarted Codex.app with Outrider MCP enabled.".into()));
+                    return Ok((true, "Restarted Codex.app with Silvector MCP enabled.".into()));
                 }
             }
             Ok((
@@ -643,7 +643,7 @@ impl ClientHandler for SortieClient {
             .evaluate(
                 Question::Choice {
                     question:
-                        "Return the requested acknowledgment value for the Outrider capability probe."
+                        "Return the requested acknowledgment value for the Silvector capability probe."
                             .into(),
                     options: vec!["outrider".into()],
                 },
@@ -706,7 +706,7 @@ pub async fn run_sortie(commerce: &Arc<Commerce>, body: &Value, actor: &str) -> 
         .and_then(Value::as_str)
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .unwrap_or("Outrider Loopback Sortie Agent")
+        .unwrap_or("Silvector Loopback Sortie Agent")
         .to_owned();
 
     // Build a real TLS reqwest13 client trusting Outrider's local CA so `serve_socket` captures

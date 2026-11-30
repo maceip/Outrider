@@ -629,7 +629,8 @@ impl Server {
             .to_owned();
         let ips_pass_token = req
             .headers()
-            .get("x-outrider-pass")
+            .get("x-silvector-pass")
+            .or_else(|| req.headers().get("x-outrider-pass"))
             .and_then(|v| v.to_str().ok())
             .map(str::to_owned);
         let mut ips_headers_map = serde_json::Map::new();
@@ -701,7 +702,7 @@ impl Server {
             let mut blocked_res =
                 crate::commerce::http::json_response(block_status.as_u16(), body_json);
             if let Ok(hv) = HeaderValue::from_str(&decision.verdict) {
-                blocked_res.headers_mut().insert("x-outrider-ips", hv);
+                blocked_res.headers_mut().insert("x-silvector-ips", hv);
             }
             traffic.set_start_time();
             traffic
@@ -783,7 +784,7 @@ impl Server {
             ctx.latency_ms = Some(ips_started.elapsed().as_millis() as i64);
             let _ = crate::commerce::ips::record_event(commerce, &ctx, &decision);
             if let Ok(hv) = HeaderValue::from_str(&decision.verdict) {
-                final_res.headers_mut().insert("x-outrider-ips", hv);
+                final_res.headers_mut().insert("x-silvector-ips", hv);
             }
         }
 

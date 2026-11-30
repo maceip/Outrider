@@ -267,7 +267,7 @@ impl Workbench {
             ])
             .split(frame.area());
         frame.render_widget(
-            Paragraph::new(" OUTRIDER / COMMERCE & EVIDENCE WORKBENCH")
+            Paragraph::new(" SILVECTOR / COMMERCE & EVIDENCE WORKBENCH")
                 .style(Style::default().fg(Color::LightGreen)),
             vertical[0],
         );
