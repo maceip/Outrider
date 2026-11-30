@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./tests",
-  testMatch: ["phoenix_core_dashboard.spec.ts"],
+  testMatch: ["phoenix_core_dashboard.spec.ts", "ips_live_console.spec.ts"],
   timeout: 120_000,
   workers: 1,
   use: {

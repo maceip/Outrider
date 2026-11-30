@@ -19,7 +19,6 @@ import {
   Label,
   ScrollShadow,
   SearchField,
-  Switch,
   TextField,
   toast,
 } from "@heroui/react";
@@ -939,17 +938,16 @@ app.add_middleware(outrider_asgi_middleware(client))`;
                       </div>
 
                       <div className="flex items-center gap-2">
-                        <Switch
+                        <Button
                           aria-label={`Toggle ${rule.name}`}
-                          isDisabled={busyKey === `toggle-${rule.rule_id}`}
-                          isSelected={rule.enabled}
+                          aria-pressed={rule.enabled}
+                          isPending={busyKey === `toggle-${rule.rule_id}`}
                           size="sm"
-                          onChange={(next) => void handleToggleRule(rule, next)}
+                          variant={rule.enabled ? "secondary" : "tertiary"}
+                          onPress={() => void handleToggleRule(rule, !rule.enabled)}
                         >
-                          <Switch.Control>
-                            <Switch.Thumb />
-                          </Switch.Control>
-                        </Switch>
+                          {rule.enabled ? "Enabled" : "Paused"}
+                        </Button>
                         <Button
                           isIconOnly
                           aria-label={`Delete ${rule.name}`}
