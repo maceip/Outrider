@@ -1,0 +1,22 @@
+{
+  "name": "@outrider/seller-sdk",
+  "version": "0.1.0",
+  "description": "Drop-in Marketplace Seller SDK for Outrider: live AI shopping agent visibility, margin-floor protection, MCP tool guarding, and Ed25519 pass enforcement.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test test/sdk.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT"
+}

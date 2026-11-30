@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "outrider-seller"
+version = "0.1.0"
+description = "Drop-in Marketplace Seller SDK for Outrider: live AI shopping agent visibility, margin-floor protection, MCP tool guarding, and Ed25519 pass enforcement."
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = []
+
+[tool.setuptools.packages.find]
+include = ["outrider_seller*"]
