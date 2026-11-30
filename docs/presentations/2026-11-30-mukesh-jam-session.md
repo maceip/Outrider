@@ -11,7 +11,7 @@ Interactive HTML slides: [`2026-11-30-mukesh-jam-session.html`](./2026-11-30-muk
 - Sellers have no visibility into who the agent is, no margin-floor guardrail before quotes leave the store, and no cryptographic checkout gating.
 
 ## Slide 3 — Two Concrete Product Shapes
-- **Shape 1 · VPC / Network Proxy IPS ("Wireshark + IPS Drop-In"):** Native Rust HTTP(S)/MCP network proxy with real wire capture, TLS JA4 fingerprinting, and inline `ALLOW / ALERT / BLOCK / PASS_REQUIRED` enforcement. Zero code changes.
+- **Shape 1 · VPC / Network Proxy IPS ("The Silvector MCP Gateway"):** Native Rust HTTP(S)/MCP network proxy with real wire capture, TLS JA4 fingerprinting, and inline `ALLOW / ALERT / BLOCK / PASS_REQUIRED` enforcement. Zero code changes.
 - **Shape 2 · Marketplace Seller SDK (`@outrider/seller-sdk` + `outrider-seller`):** 3-line drop-in SDK for seller APIs, MCP tool servers, and seller-built shopping agents. Zero VPC or TLS cert setup; streams real traffic and enforces floors directly against the same IPS console.
 
 ## Slide 4 — Easier Rollout Wedge
