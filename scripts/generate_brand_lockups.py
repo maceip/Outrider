@@ -29,7 +29,7 @@ ACCENT = (198, 208, 42, 255)       # Silvector chartreuse-gold
 
 
 def load_trimmed_mark(theme: str, size: int) -> Image.Image:
-    src = ICONS_DIR / theme / "outrider-logo-1024.png"
+    src = ICONS_DIR / theme / "silvector-logo-1024.png"
     im = Image.open(src).convert("RGBA")
     bbox = im.getbbox()
     if bbox:
