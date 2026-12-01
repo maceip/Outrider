@@ -1,0 +1,38 @@
+name: Silvector CI — Core, Frontier Runtime, Console & Seller SDK
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Test TypeScript & Python Seller SDKs
+        run: |
+          npm ci
+          ./node_modules/.bin/tsc -p deployments/sdk/typescript/tsconfig.json
+          node --test deployments/sdk/typescript/test/sdk.test.mjs
+          PYTHONPATH=deployments/sdk/python python3 -m unittest discover -s deployments/sdk/python/tests -v
+
+      - name: Lint, typecheck & build Frontier Visualization Engine
+        working-directory: deployments/frontier/console
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm run build
+
+      - name: Install native runtime & test Cargo workspace (core + frontier + sdk collector)
+        run: |
+          python3 -B scripts/install_native.py
+          cargo test --workspace
+          cargo build --workspace

@@ -67,10 +67,10 @@ def detect_target() -> str:
 
 
 def read_cargo_version(root: pathlib.Path) -> str:
-    text = (root / "proxyfor/Cargo.toml").read_text(encoding="utf-8")
+    text = (root / "deployments/frontier/runtime/Cargo.toml").read_text(encoding="utf-8")
     match = re.search(r'(?ms)^\[package\]\s+.*?^version\s*=\s*"(\d+\.\d+\.\d+)"', text)
     if not match:
-        sys.exit("Unable to read version from proxyfor/Cargo.toml")
+        sys.exit("Unable to read version from deployments/frontier/runtime/Cargo.toml")
     return match.group(1)
 
 
@@ -149,7 +149,7 @@ def package_macos(
         (frameworks_dir / "liblitert-lm.so").symlink_to("liblitert-lm.dylib")
 
         build_macos_icns(
-            root / "dashboard/public/brand/dark",
+            root / "deployments/frontier/console/public/brand/dark",
             tmp_path,
             resources_dir / "Outrider.icns",
         )
@@ -258,7 +258,7 @@ def build_windows_msi(
     resolved_icon = (
         icon_path
         if icon_path is not None
-        else pathlib.Path(__file__).resolve().parents[1] / "dashboard/public/brand/favicon-dark.ico"
+        else pathlib.Path(__file__).resolve().parents[1] / "deployments/frontier/console/public/brand/favicon-dark.ico"
     )
     has_icon = resolved_icon.is_file()
     escaped_icon = xml_escape(str(resolved_icon), {'"': "&quot;"}) if has_icon else ""
@@ -440,7 +440,7 @@ def package_windows(
             [d.name for d in dlls],
             version,
             msi_path,
-            icon_path=root / "dashboard/public/brand/favicon-dark.ico",
+            icon_path=root / "deployments/frontier/console/public/brand/favicon-dark.ico",
         )
         produced.append(msi_path)
 

@@ -1,5 +1,9 @@
 [workspace]
-members = ["proxyfor"]
+members = [
+    "core",
+    "deployments/frontier/runtime",
+    "deployments/sdk/collector",
+]
 exclude = ["rust-sdk-main"]
 resolver = "3"
 

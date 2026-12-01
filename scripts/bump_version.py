@@ -48,7 +48,7 @@ def update_cargo_lock(cargo_lock: pathlib.Path, old_ver: str, new_ver: str) -> N
 
 
 def update_dashboard_json(root: pathlib.Path, new_ver: str) -> None:
-    for rel_dir in ("dashboard", "prototypes/astryx-control-plane"):
+    for rel_dir in ("deployments/frontier/console",):
         pkg_json_path = root / rel_dir / "package.json"
         if pkg_json_path.is_file():
             pkg_data = json.loads(pkg_json_path.read_text(encoding="utf-8"))
@@ -76,7 +76,7 @@ def main() -> None:
     args = parser.parse_args()
 
     root = pathlib.Path(__file__).resolve().parents[1]
-    cargo_toml = root / "proxyfor/Cargo.toml"
+    cargo_toml = root / "deployments/frontier/runtime/Cargo.toml"
     cargo_lock = root / "Cargo.lock"
 
     current = read_current_cargo_version(cargo_toml)

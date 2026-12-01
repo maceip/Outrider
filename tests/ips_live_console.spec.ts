@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import http from "node:http";
 import net from "node:net";
 import { tmpdir } from "node:os";
@@ -16,8 +16,11 @@ if (
 }
 
 const ROOT = path.resolve(import.meta.dirname, "..");
-const DEBUG_BIN = path.join(ROOT, "target/debug/silvector");
-const SHOT_DIR = path.join(ROOT, "docs/validation/ips-live-e2e");
+const FRONTIER_BIN = path.join(ROOT, "target/debug/silvector");
+const COLLECTOR_BIN = path.join(ROOT, "target/debug/silvector-collector");
+const DECK_SCREENS_DIR = path.join(ROOT, "docs/presentations/screens");
+const DECK_PREVIEW_DIR =
+  process.env.SILVECTOR_PREVIEW_DIR ?? path.join(tmpdir(), "silvector-e2e-previews");
 
 async function pickFreePort(): Promise<number> {
   const srv = net.createServer();
@@ -27,17 +30,17 @@ async function pickFreePort(): Promise<number> {
   return assigned;
 }
 
-async function waitForReady(baseUrl: string): Promise<void> {
+async function waitForUrl(url: string): Promise<void> {
   for (let i = 0; i < 150; i++) {
     try {
-      const res = await fetch(`${baseUrl}/__proxyfor__/commerce/status`);
+      const res = await fetch(url);
       if (res.status === 200) return;
     } catch {
       // retry
     }
     await new Promise((r) => setTimeout(r, 100));
   }
-  throw new Error(`Outrider did not become ready at ${baseUrl}`);
+  throw new Error(`Endpoint did not become ready: ${url}`);
 }
 
 function sendViaProxy(
@@ -72,17 +75,30 @@ function sendViaProxy(
   });
 }
 
-test("Live IPS Console + Shape 1 VPC Proxy + Shape 2 Marketplace Seller SDK E2E", async ({
+test("Shared core powers both Frontier Runtime + Visualization Engine and Standalone Seller SDK Collector", async ({
   page,
 }) => {
+  await mkdir(DECK_SCREENS_DIR, { recursive: true });
+  await mkdir(DECK_PREVIEW_DIR, { recursive: true });
+
   const configDir = await mkdtemp(path.join(tmpdir(), "silvector-ips-e2e-"));
-  const port = await pickFreePort();
-  const baseUrl = `http://localhost:${port}`;
+  const frontierPort = await pickFreePort();
+  const collectorPort = await pickFreePort();
+  const baseUrl = `http://localhost:${frontierPort}`;
+  const collectorUrl = `http://127.0.0.1:${collectorPort}`;
   const nativeMacos = path.join(ROOT, "native/macos");
 
-  const proc: ChildProcess = spawn(
-    DEBUG_BIN,
-    ["--web", "--no-demo", "--no-open", "-l", `127.0.0.1:${port}`, "--config-dir", configDir],
+  const frontierProc: ChildProcess = spawn(
+    FRONTIER_BIN,
+    [
+      "--web",
+      "--no-demo",
+      "--no-open",
+      "-l",
+      `127.0.0.1:${frontierPort}`,
+      "--config-dir",
+      configDir,
+    ],
     {
       cwd: ROOT,
       env: {
@@ -96,9 +112,70 @@ test("Live IPS Console + Shape 1 VPC Proxy + Shape 2 Marketplace Seller SDK E2E"
     },
   );
 
+  const collectorProc: ChildProcess = spawn(
+    COLLECTOR_BIN,
+    ["--listen", `127.0.0.1:${collectorPort}`, "--db", ":memory:"],
+    { cwd: ROOT, stdio: "pipe" },
+  );
+
   let storefront: { server: http.Server; port: number; url: string } | null = null;
   try {
-    await waitForReady(`http://127.0.0.1:${port}`);
+    await Promise.all([
+      waitForUrl(`http://127.0.0.1:${frontierPort}/__proxyfor__/commerce/status`),
+      waitForUrl(`${collectorUrl}/__proxyfor__/sdk/health`),
+    ]);
+
+    const {
+      SilvectorSellerClient,
+      createSilvectorSellerMiddleware,
+      wrapShoppingAgentFetch,
+    } = await import("../deployments/sdk/typescript/dist/index.js");
+
+    // PART A: Verify standalone SDK Collector (`deployments/sdk/collector` -> `silvector-core`)
+    const collectorHealth = await (await fetch(`${collectorUrl}/__proxyfor__/sdk/health`)).json();
+    expect(collectorHealth.ok).toBe(true);
+    expect(collectorHealth.core).toBe("silvector-core");
+    expect(collectorHealth.mode).toBe("standalone-sdk-collector");
+
+    await fetch(`${collectorUrl}/__proxyfor__/sdk/rules`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name: "Standalone $200 Margin Floor",
+        source_scope: "sdk",
+        path_prefix: "/api/checkout",
+        min_price_cents: 20000,
+        action: "block",
+        priority: 10,
+      }),
+    });
+
+    const standaloneClient = new SilvectorSellerClient({
+      collectorUrl,
+      sellerId: "standalone-seller.shop",
+      mode: "enforce",
+    });
+    const standaloneBlocked = await standaloneClient.evaluate({
+      path: "/api/checkout",
+      user_agent: "ClaudeBot/1.0",
+      price_cents: 14900,
+    });
+    expect(standaloneBlocked.verdict).toBe("BLOCK");
+    expect(standaloneBlocked.allow).toBe(false);
+
+    const standaloneAllowed = await standaloneClient.evaluate({
+      path: "/api/checkout",
+      user_agent: "ChatGPT-User/1.0",
+      price_cents: 24900,
+    });
+    expect(standaloneAllowed.verdict).toBe("ALLOW");
+    expect(standaloneAllowed.allow).toBe(true);
+
+    const standaloneState = await (await fetch(`${collectorUrl}/__proxyfor__/sdk/state`)).json();
+    expect(standaloneState.stats.total_events).toBe(2);
+    expect(standaloneState.stats.blocked_events).toBe(1);
+
+    // PART B: Verify Frontier Runtime + Visualization Engine (`deployments/frontier/`)
     const adminToken = (
       await readFile(path.join(configDir, "outrider-admin-token"), "utf8")
     ).trim();
@@ -107,7 +184,6 @@ test("Live IPS Console + Shape 1 VPC Proxy + Shape 2 Marketplace Seller SDK E2E"
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${baseUrl}/__proxyfor__/`, { waitUntil: "domcontentloaded" });
 
-    // 1. Verify empty live IPS state (zero synthetic/scripted rows & zero Outrider branding!)
     await expect(page.getByText("Listening for Real Network & SDK Traffic")).toBeVisible();
     await expect(page.getByText("audioshop", { exact: false })).toHaveCount(0);
     await expect(page.getByText("Outrider", { exact: false })).toHaveCount(0);
@@ -115,7 +191,7 @@ test("Live IPS Console + Shape 1 VPC Proxy + Shape 2 Marketplace Seller SDK E2E"
 
     const ipsTabs = page.locator('[aria-label="IPS console view"]');
 
-    // 2. Open Rules tab, create real $200 Margin Floor rule, toggle it off/on, verify SQLite state
+    // Create real $200 Margin Floor rule + Agent Alert rule in SQLite & toggle
     await ipsTabs.getByText(/^Rules/).click();
     await page.getByRole("button", { name: "+ $200 Floor Rule" }).click();
     await expect(
@@ -131,28 +207,34 @@ test("Live IPS Console + Shape 1 VPC Proxy + Shape 2 Marketplace Seller SDK E2E"
     await ruleToggle.click();
     await expect(ruleToggle).toHaveText("Enabled");
 
+    await page.getByRole("button", { name: "+ Agent Alert Rule" }).click();
+    await expect(page.getByText("Alert on Shopping Agents", { exact: true })).toBeVisible();
+    await page.screenshot({ path: path.join(DECK_SCREENS_DIR, "ips-policy-rules.png") });
+
     const ipsStateBefore = await (
       await fetch(`${baseUrl}/__proxyfor__/commerce/ips/state`, {
         headers: { Authorization: `Bearer ${adminToken}` },
       })
     ).json();
-    expect(ipsStateBefore.rules.length).toBe(1);
-    expect(ipsStateBefore.rules[0].enabled).toBe(true);
+    expect(ipsStateBefore.rules.length).toBe(2);
 
-    // 3. Fire REAL TCP traffic across Shape 1 (Proxy) & Shape 2 (Seller SDK storefront)
-    process.env.SILVECTOR_URL = `http://127.0.0.1:${port}`;
-    // Re-import dynamically or run against explicit collector using custom storefront middleware
-    const { createSilvectorSellerMiddleware } = await import(
-      "../sdk/typescript/dist/index.js"
-    );
+    // Launch real marketplace seller storefront instrumented with @silvector/seller-sdk
     const mw = createSilvectorSellerMiddleware({
-      collectorUrl: `http://127.0.0.1:${port}`,
+      collectorUrl: `http://127.0.0.1:${frontierPort}`,
       sellerId: "meridian-marketplace.shop",
       mode: "enforce",
       extractPriceCents: (req) => {
         const u = new URL(req.url ?? "/", "http://meridian-marketplace.shop");
         const raw = u.searchParams.get("offer_cents");
         return raw ? Number(raw) : null;
+      },
+      extractPayload: (req) => {
+        const u = new URL(req.url ?? "/", "http://meridian-marketplace.shop");
+        return {
+          storefront: "meridian-marketplace.shop",
+          sku: u.searchParams.get("sku") ?? "PRO-ANC-900",
+          offer_cents: u.searchParams.get("offer_cents") ?? null,
+        };
       },
     });
     const srv = http.createServer((req, res) => {
@@ -165,72 +247,133 @@ test("Live IPS Console + Shape 1 VPC Proxy + Shape 2 Marketplace Seller SDK E2E"
     const sellerPort = (srv.address() as net.AddressInfo).port;
     storefront = { server: srv, port: sellerPort, url: `http://127.0.0.1:${sellerPort}` };
 
-    // Shape 1: Real HTTP request through Outrider's forward proxy
-    const proxied = await sendViaProxy(port, `${storefront.url}/api/catalog`, {
+    // Fire REAL Shape 1 (Frontier Proxy) traffic
+    const proxied = await sendViaProxy(frontierPort, `${storefront.url}/api/catalog`, {
       "user-agent": "PerplexityBot/1.0",
     });
     expect(proxied.status).toBe(200);
-    expect(proxied.ipsHeader).toBe("ALLOW");
+    expect(proxied.ipsHeader).toBe("ALERT");
 
-    // Shape 2: Below-floor $149 checkout hitting SDK storefront -> real 403 BLOCK
-    const blockedSdk = await fetch(`${storefront.url}/api/checkout?offer_cents=14900`, {
-      headers: { "user-agent": "ClaudeBot/1.0" },
-    });
+    // Fire REAL Shape 2 (Seller SDK Storefront) traffic: below-floor BLOCK + above-floor ALLOW
+    const blockedSdk = await fetch(
+      `${storefront.url}/api/checkout?sku=PRO-ANC-900&offer_cents=14900`,
+      { headers: { "user-agent": "ClaudeBot/1.0" } },
+    );
     expect(blockedSdk.status).toBe(403);
     expect(blockedSdk.headers.get("x-silvector-ips")).toBe("BLOCK");
 
-    // Shape 2: Above-floor $249 checkout hitting SDK storefront -> real 200 ALLOW
-    const allowedSdk = await fetch(`${storefront.url}/api/checkout?offer_cents=24900`, {
-      headers: { "user-agent": "ChatGPT-User/1.0" },
-    });
+    const allowedSdk = await fetch(
+      `${storefront.url}/api/checkout?sku=PRO-ANC-900&offer_cents=24900`,
+      { headers: { "user-agent": "ChatGPT-User/1.0" } },
+    );
     expect(allowedSdk.status).toBe(200);
-    expect(allowedSdk.headers.get("x-silvector-ips")).toBe("ALLOW");
+    expect(allowedSdk.headers.get("x-silvector-ips")).toBe("ALERT");
 
-    // 4. Switch back to Live IPS tab and assert real flows + dissector + 1-click Block Agent
+    // Fire REAL Shape 2b (Agentic Workflow `wrapShoppingAgentFetch`)
+    const agentClient = new SilvectorSellerClient({
+      collectorUrl: `http://127.0.0.1:${frontierPort}`,
+      sellerId: "meridian-marketplace.shop",
+      mode: "observe",
+    });
+    const agentFetch = wrapShoppingAgentFetch(agentClient, {
+      agentId: "meridian-pricing-agent",
+    });
+    const agentRes = await agentFetch(`${storefront.url}/api/catalog?sku=DESK-MIC-X`);
+    expect(agentRes.status).toBe(200);
+
+    // Inspect Live IPS Visualization Engine (Frontier + SDK unified stream)
     await ipsTabs.getByText("Live IPS", { exact: true }).click();
     await expect(page.getByText("Anthropic Claude Agent").first()).toBeVisible({ timeout: 10000 });
     await expect(page.getByText("OpenAI Shopping Agent").first()).toBeVisible();
     await expect(page.getByText("Perplexity Agent").first()).toBeVisible();
+    await expect(page.getByText("meridian-pricing-agent").first()).toBeVisible();
 
-    await page.screenshot({ path: path.join(SHOT_DIR, "ips-live-stream.png") });
+    // Select the blocked ClaudeBot checkout row so dissector highlights the real BLOCK verdict + headers + payload
+    await page.getByText("Anthropic Claude Agent").first().click();
+    await page.screenshot({ path: path.join(DECK_SCREENS_DIR, "frontier-live-ips.png") });
 
-    // Click the Perplexity row and click "Block Agent" right from the dissector!
+    // Click Perplexity row and click "Block Agent" right from the dissector -> real HTTP 403 on wire!
     await page.getByText("Perplexity Agent").first().click();
     await page.getByRole("button", { name: "Block Agent" }).click();
     await expect(page.getByText(/Rule active: Block Perplexity Agent/)).toBeVisible();
 
-    // Verify Perplexity is now REALLY blocked on the proxy wire with HTTP 403!
-    const blockedProxy = await sendViaProxy(port, `${storefront.url}/api/catalog`, {
+    const blockedProxy = await sendViaProxy(frontierPort, `${storefront.url}/api/catalog`, {
       "user-agent": "PerplexityBot/1.0",
     });
     expect(blockedProxy.status).toBe(403);
     expect(blockedProxy.ipsHeader).toBe("BLOCK");
 
-    // Verify Seller SDK, Raw Wire, and Passes tabs render cleanly
+    // Inspect upgraded Seller SDK Integration tab (live connected apps + workflows table!)
     await ipsTabs.getByText("Seller SDK", { exact: true }).click();
-    await expect(page.getByText("Marketplace Seller SDK Collector")).toBeVisible();
+    await expect(page.getByText("Seller SDK & Agentic Workflow Integration")).toBeVisible();
+    await expect(page.getByText("meridian-marketplace.shop").first()).toBeVisible();
+    await expect(page.getByText(/meridian-pricing-agent/).first()).toBeVisible();
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: path.join(DECK_SCREENS_DIR, "sdk-live-integration.png") });
+
+    // Click "Inspect Flows" button -> jumps cleanly back to Live IPS filtered to SDK
+    await page.getByRole("button", { name: "Inspect Flows" }).first().click();
+    await expect(page.getByRole("grid", { name: "Live IPS packet and SDK flow stream" })).toBeVisible();
+
+    // Verify Raw Wire & Passes tabs
     await ipsTabs.getByText(/^Raw Wire/).click();
     await expect(page.getByText(/api\/catalog/).first()).toBeVisible();
     await ipsTabs.getByText("Passes", { exact: true }).click();
     await expect(page.getByRole("button", { name: /Issue Pass/ }).first()).toBeVisible();
 
-    // 5. Also render and capture Slide 1 & Slide 3 of the Mukesh 3 PM presentation deck
+    // PART C: Verify Presentation Deck end-button fix + embedded fresh live screenshots
     const deckUrl = pathToFileURL(
-      path.join(ROOT, "docs/presentations/2026-11-30-mukesh-jam-session.html"),
+      path.join(ROOT, "docs/presentations/silvector-overview.html"),
     ).href;
     await page.goto(deckUrl, { waitUntil: "load" });
     await expect(page.getByText("Visibility & Margin Control")).toBeVisible();
     await expect(page.getByText("Outrider", { exact: false })).toHaveCount(0);
-    await page.screenshot({ path: path.join(SHOT_DIR, "mukesh-deck-slide1.png") });
-    await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("ArrowRight");
-    await expect(page.getByText("The Silvector MCP Gateway")).toBeVisible();
-    await page.screenshot({ path: path.join(SHOT_DIR, "mukesh-deck-slide3.png") });
+
+    // Slide 1: Prev must be disabled, Next visible, Restart hidden
+    await expect(page.locator("#btnPrev")).toBeDisabled();
+    await expect(page.locator("#btnNext")).toBeVisible();
+    await expect(page.locator("#btnRestart")).toBeHidden();
+    await page.screenshot({ path: path.join(DECK_PREVIEW_DIR, "deck-slide1.png") });
+
+    // Slide 4 & 5: verify embedded Frontier & SDK screenshots actually render (naturalWidth > 0)
+    await page.locator('[aria-label="Go to slide 4"]').click();
+    await expect(page.getByText("Real wire traffic, agent fingerprinting")).toBeVisible();
+    await page.waitForTimeout(250);
+    const s4ImgWidth = await page
+      .locator('img[alt="Frontier Runtime Live IPS Visualization Engine"]')
+      .evaluate((img: HTMLImageElement) => img.naturalWidth);
+    expect(s4ImgWidth).toBeGreaterThan(500);
+    await page.screenshot({ path: path.join(DECK_PREVIEW_DIR, "deck-slide4.png") });
+
+    await page.locator('[aria-label="Go to slide 5"]').click();
+    await expect(page.getByText("Drop 3 lines into your seller API")).toBeVisible();
+    await page.waitForTimeout(250);
+    const s5ImgWidth = await page
+      .locator('img[alt="Live Seller SDK Integration Screen"]')
+      .evaluate((img: HTMLImageElement) => img.naturalWidth);
+    expect(s5ImgWidth).toBeGreaterThan(500);
+    await page.screenshot({ path: path.join(DECK_PREVIEW_DIR, "deck-slide5.png") });
+
+    // Jump to FINAL Slide (Slide 8): Next button MUST be hidden; Restart Deck & Print visible and functional!
+    await page.locator('[aria-label="Go to slide 8"]').click();
+    await expect(page.getByText("Land in 5 minutes with the SDK.")).toBeVisible();
+    await expect(page.locator("#btnNext")).toBeHidden();
+    await expect(page.locator("#btnRestart")).toBeVisible();
+    await expect(page.locator("#btnPrint")).toBeVisible();
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: path.join(DECK_PREVIEW_DIR, "deck-slide8.png") });
+
+    // Click Restart Deck -> returns cleanly to Slide 1!
+    await page.locator("#btnRestart").click();
+    await expect(page.getByText("Visibility & Margin Control")).toBeVisible();
+    await expect(page.locator("#btnPrev")).toBeDisabled();
+    await expect(page.locator("#btnNext")).toBeVisible();
   } finally {
     if (storefront) {
       await new Promise<void>((resolve) => storefront!.server.close(() => resolve()));
     }
-    proc.kill("SIGTERM");
+    frontierProc.kill("SIGTERM");
+    collectorProc.kill("SIGTERM");
     await rm(configDir, { recursive: true, force: true }).catch(() => {});
   }
 });

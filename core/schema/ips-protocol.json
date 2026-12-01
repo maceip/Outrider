@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://silvector.dev/schema/ips-protocol.json",
+  "title": "Silvector Shared IPS & SDK Protocol Contract",
+  "description": "Canonical JSON schema shared by core/ (silvector-core), deployments/frontier/runtime, deployments/sdk/collector, @silvector/seller-sdk, and silvector-seller.",
+  "definitions": {
+    "SdkInspectEvent": {
+      "type": "object",
+      "required": ["seller_id", "method", "path"],
+      "properties": {
+        "seller_id": { "type": "string" },
+        "protocol": { "enum": ["SDK_HTTP", "SDK_MCP", "SDK_AGENT", "HTTP", "HTTPS", "MCP"] },
+        "method": { "type": "string" },
+        "host": { "type": "string" },
+        "path": { "type": "string" },
+        "agent_id": { "type": ["string", "null"] },
+        "user_agent": { "type": "string" },
+        "price_cents": { "type": ["integer", "null"] },
+        "pass_token": { "type": ["string", "null"] },
+        "status_code": { "type": ["integer", "null"] },
+        "latency_ms": { "type": ["integer", "null"] },
+        "headers": { "type": "object" },
+        "payload": { "type": "object" }
+      }
+    },
+    "IpsDecision": {
+      "type": "object",
+      "required": ["event_id", "verdict", "allow", "pass_verified", "agent_family", "reason"],
+      "properties": {
+        "event_id": { "type": "integer" },
+        "verdict": { "enum": ["ALLOW", "ALERT", "BLOCK", "PASS_REQUIRED"] },
+        "allow": { "type": "boolean" },
+        "pass_verified": { "type": "boolean" },
+        "matched_rule_id": { "type": ["string", "null"] },
+        "matched_rule_name": { "type": ["string", "null"] },
+        "agent_family": { "type": "string" },
+        "reason": { "type": "string" }
+      }
+    },
+    "IpsRule": {
+      "type": "object",
+      "required": ["name", "action"],
+      "properties": {
+        "rule_id": { "type": "string" },
+        "name": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "priority": { "type": "integer" },
+        "source_scope": { "enum": ["any", "proxy", "sdk"] },
+        "host_pattern": { "type": "string" },
+        "path_prefix": { "type": "string" },
+        "agent_pattern": { "type": "string" },
+        "min_price_cents": { "type": ["integer", "null"] },
+        "action": { "enum": ["allow", "alert", "block", "require_pass"] }
+      }
+    }
+  }
+}

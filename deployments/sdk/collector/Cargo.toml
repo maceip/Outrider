@@ -1,0 +1,20 @@
+[package]
+name = "silvector-collector"
+version = "0.6.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Lightweight standalone SDK Collector powered by silvector-core for Marketplace Seller SDK deployments without a VPC network proxy."
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+anyhow = "1.0"
+bytes = "1.5"
+clap = { version = "4.5.1", features = ["derive", "env"] }
+http = "1.1.0"
+http-body-util = "0.1"
+hyper = { version = "1.0", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["server-auto", "tokio"] }
+rusqlite = { version = "0.38", features = ["bundled"] }
+serde_json = "1.0.114"
+silvector-core = { path = "../../../core" }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "macros", "signal"] }

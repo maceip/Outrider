@@ -3,7 +3,7 @@
 
 Covers 100% of:
   1. Direct and transitive Rust crates in `Cargo.lock` + `cargo metadata --locked` (`pkg:cargo/<name>@<version>`)
-  2. Direct and transitive npm packages in `dashboard/package-lock.json` (`pkg:npm/<name>@<version>`)
+  2. Direct and transitive npm packages in `deployments/frontier/console/package-lock.json` (`pkg:npm/<name>@<version>`)
   3. Bundled SHA-256-pinned C++/GPU LiteRT-LM native libraries in `native/manifest.json` (`pkg:generic/litert-lm/<file>@0.18.0`)
 
 Hard-fails if even a single resolved crate, npm package, or native binary lacks a versioned PURL tag.
@@ -122,7 +122,7 @@ def extract_npm_name_from_key(path_key: str, entry: dict) -> str | None:
 
 
 def collect_npm_components(root: pathlib.Path) -> list[dict]:
-    lock_path = root / "dashboard/package-lock.json"
+    lock_path = root / "deployments/frontier/console/package-lock.json"
     lock_data = json.loads(lock_path.read_text(encoding="utf-8"))
     packages = lock_data.get("packages", {})
     seen_keys: set[tuple[str, str]] = set()
@@ -136,7 +136,7 @@ def collect_npm_components(root: pathlib.Path) -> list[dict]:
         version = entry.get("version")
         name = extract_npm_name_from_key(path_key, entry)
         if not name or not version:
-            sys.exit(f"NPM package entry '{path_key}' in dashboard/package-lock.json lacks name or version")
+            sys.exit(f"NPM package entry '{path_key}' in deployments/frontier/console/package-lock.json lacks name or version")
 
         dedup_key = (name, version)
         if dedup_key in seen_keys:
@@ -418,8 +418,8 @@ def verify_100_percent_coverage(root: pathlib.Path, spdx_doc: dict, cdx_doc: dic
             sys.exit(f"Untagged Cargo dependency in CycloneDX SBOM: {name}@{ver}")
         cargo_count += 1
 
-    # 2. Verify every npm package in dashboard/package-lock.json is tagged in both SBOMs
-    npm_lock = json.loads((root / "dashboard/package-lock.json").read_text(encoding="utf-8"))
+    # 2. Verify every npm package in deployments/frontier/console/package-lock.json is tagged in both SBOMs
+    npm_lock = json.loads((root / "deployments/frontier/console/package-lock.json").read_text(encoding="utf-8"))
     npm_seen: set[tuple[str, str]] = set()
     for path_key, entry in npm_lock.get("packages", {}).items():
         if path_key == "" or not isinstance(entry, dict):
@@ -453,7 +453,7 @@ def verify_100_percent_coverage(root: pathlib.Path, spdx_doc: dict, cdx_doc: dic
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Generate and verify full PURL-tagged SPDX 2.3 and CycloneDX 1.5 SBOMs.")
-    parser.add_argument("--version", default=None, help="Release version X.Y.Z (defaults to proxyfor/Cargo.toml).")
+    parser.add_argument("--version", default=None, help="Release version X.Y.Z (defaults to deployments/frontier/runtime/Cargo.toml).")
     parser.add_argument("--out-dir", default="dist", help="Directory to write *.sbom.spdx.json and *.sbom.cdx.json.")
     parser.add_argument(
         "--artifact",
@@ -464,10 +464,10 @@ def main() -> None:
     args = parser.parse_args()
 
     root = pathlib.Path(__file__).resolve().parents[1]
-    cargo_toml_text = (root / "proxyfor/Cargo.toml").read_text(encoding="utf-8")
+    cargo_toml_text = (root / "deployments/frontier/runtime/Cargo.toml").read_text(encoding="utf-8")
     ver_match = re.search(r'(?ms)^\[package\]\s+.*?^version\s*=\s*"(\d+\.\d+\.\d+)"', cargo_toml_text)
     if not ver_match:
-        sys.exit("Unable to determine version from proxyfor/Cargo.toml")
+        sys.exit("Unable to determine version from deployments/frontier/runtime/Cargo.toml")
     version = args.version or ver_match.group(1)
 
     out_dir = pathlib.Path(args.out_dir)

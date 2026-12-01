@@ -1,13 +1,10 @@
 # Silvector Documentation
 
-Structured documentation, presentations, architecture specs, and validation artifacts for Silvector (Agentic Commerce Control Plane for Marketplace Sellers).
-
-## Structure
-
-| Directory / File | Purpose |
+| Document | Purpose |
 | :--- | :--- |
-| [`presentations/`](./presentations/) | Executive decks, jam-session slide decks (interactive HTML + Markdown), and partner narratives |
-| [`PRODUCT_ARCHITECTURE.md`](./PRODUCT_ARCHITECTURE.md) | Two-shape product & rollout blueprint: **Shape 1 (VPC Network Proxy IPS)** and **Shape 2 (Marketplace Seller SDK)** |
-| [`plans/`](./plans/) | Historical implementation plans and phase reports |
-| [`reviews/`](./reviews/) | Engineering & security architecture reviews |
-| [`validation/`](./validation/) | Live capture validation outputs and UI screenshots |
+| [`ARCHITECTURE.md`](./ARCHITECTURE.md) | Shared `core/` architecture and separation between **Frontier Deployment** and **Marketplace Seller SDK** |
+| [`presentations/silvector-overview.html`](./presentations/silvector-overview.html) | Interactive 8-slide executive & technical presentation (keyboard + clickable footer controls, print-to-PDF ready) |
+| [`presentations/silvector-overview.md`](./presentations/silvector-overview.md) | Markdown companion to the slide deck |
+| [`../deployments/frontier/README.md`](../deployments/frontier/README.md) | Build & run guide for the Frontier Rust Runtime and Visualization Engine |
+| [`../deployments/sdk/README.md`](../deployments/sdk/README.md) | Integration guide for `@silvector/seller-sdk`, `silvector-seller`, and `silvector-collector` |
+| [`../assets/README.md`](../assets/README.md) | Brand lockups, square ad icons, social cards, and typography tokens |

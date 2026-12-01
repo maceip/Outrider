@@ -1,0 +1,14 @@
+[package]
+name = "silvector-core"
+version = "0.6.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Shared Silvector policy evaluation, agent fingerprinting, and SQLite IPS ledger used by both the Frontier Runtime and Seller SDK deployments."
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+anyhow = "1.0"
+rusqlite = { version = "0.38", features = ["bundled"] }
+serde = { version = "1.0.197", features = ["derive"] }
+serde_json = { version = "1.0.114", features = ["preserve_order"] }
+uuid = { version = "1", features = ["v4"] }

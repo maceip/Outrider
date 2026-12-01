@@ -2,38 +2,39 @@
 
 ![Silvector](assets/brand/lockups/silvector-lockup-horizontal-dark-bg.png)
 
-**Visibility, margin-floor protection, and cryptographic checkout passes for marketplace sellers facing AI shopping agents.**
+**Real-time visibility, margin-floor enforcement, and cryptographic checkout passes for marketplace sellers facing AI shopping agents.**
 
-Silvector runs as **two complementary shapes** backed by one unified Rust IPS engine and live Wireshark-style Control Plane:
+Silvector separates its two deployment shapes cleanly in the repository while compiling both against **one shared Rust core (`core/`)**:
 
-1. **Shape 1 — VPC / Network Proxy IPS (`proxyfor/`):** Drop-in HTTP(S), WebSocket, and MCP proxy appliance. Zero code changes; real wire capture, TLS JA4 + passive agent fingerprinting, and inline `ALLOW / ALERT / BLOCK / PASS_REQUIRED` enforcement.
-2. **Shape 2 — Marketplace Seller SDK (`sdk/`):** Zero-dependency TypeScript (`@silvector/seller-sdk`) and Python (`silvector-seller`) drop-in packages for seller storefront APIs, MCP tool servers, and seller-built shopping agents. Zero VPC or TLS cert friction; streams real agent traffic and enforces rules directly into the same IPS console.
+1. **Frontier Deployment (`deployments/frontier/`):** Full native Rust HTTP(S)/WS/MCP network proxy (`silvector`) + embedded live IPS Visualization Engine (`console/`). Zero storefront code changes; real wire capture, TLS JA4 fingerprinting, and inline `ALLOW / ALERT / BLOCK / PASS_REQUIRED` enforcement.
+2. **Marketplace Seller SDK (`deployments/sdk/`):** Drop-in TypeScript (`@silvector/seller-sdk`) and Python (`silvector-seller`) instrumentation for seller APIs, MCP tools, and agentic shopping workflows, backed by either a standalone Rust SDK Collector (`silvector-collector`) or a Frontier node—both powered by `silvector-core`.
 
 ---
 
 ## Repository Structure
 
-| Path | Contents |
+| Path | Role |
 | :--- | :--- |
-| [`proxyfor/`](./proxyfor/) | Native Rust IPS proxy, TLS/HTTP fingerprinting, SQLite policy engine, Ed25519 pass authority, and `/__proxyfor__/sdk/*` collector |
-| [`dashboard/`](./dashboard/) | Live Wireshark/IPS Control Plane UI embedded into the Rust binary (`dashboard/out`) |
-| [`sdk/`](./sdk/) | TypeScript & Python Marketplace Seller SDKs + live real-traffic TCP storefront harness |
-| [`docs/`](./docs/) | Product architecture ([`PRODUCT_ARCHITECTURE.md`](./docs/PRODUCT_ARCHITECTURE.md)), plans, reviews, and validation |
-| [`docs/presentations/`](./docs/presentations/) | Executive decks & jam-session presentations (interactive HTML + Markdown) |
-| [`assets/`](./assets/) | Brand lockups (logo + wordmark), square ad icons, social OG cards, banners, icons, stills, and 3D emblem videos |
+| [`core/`](./core/) | Shared Rust crate (`silvector-core`) + canonical `schema/ips-protocol.json` — single source of truth for agent fingerprinting, IPS rules, margin floors, and SQLite persistence |
+| [`deployments/frontier/`](./deployments/frontier/) | **Frontier Deployment:** `runtime/` (full Rust MCP/HTTP(S) gateway) + `console/` (embedded live IPS Visualization Engine) |
+| [`deployments/sdk/`](./deployments/sdk/) | **SDK Deployment:** `collector/` (standalone `silvector-collector` Rust binary pulling from `core/`), `typescript/` (`@silvector/seller-sdk`), `python/` (`silvector-seller`), and `examples/` |
+| [`docs/`](./docs/) | [`ARCHITECTURE.md`](./docs/ARCHITECTURE.md) and interactive presentations under [`docs/presentations/`](./docs/presentations/silvector-overview.html) |
+| [`assets/`](./assets/) | Silvector brand lockups, square ad tiles (`1080×1080`), OG cards, banners, icons, stills, and 3D emblem loops |
+| [`tests/`](./tests/) | End-to-end Playwright suite verifying Frontier Runtime, standalone SDK Collector, Visualization Engine, and presentation navigation |
 
 ---
 
-## Run Live Real-Traffic IPS (Shape 1 + Shape 2)
+## Quick Start
 
 ```sh
-# 1. Start the local Rust IPS proxy & SDK collector
-cargo build -p proxyfor --bin silvector
-./target/debug/silvector --web --no-demo -l 127.0.0.1:8081
+# 1. Build shared core, Frontier Runtime, and standalone SDK Collector
+cargo build --workspace
 
-# 2. Open the Live IPS Console
+# 2. Launch Frontier Runtime + Visualization Engine (zero synthetic rows)
+./target/debug/silvector --web --no-demo --no-open -l 127.0.0.1:8081
 open http://localhost:8081/__proxyfor__/
 
-# 3. Fire 100% real TCP traffic across both Shape 1 (Proxy) & Shape 2 (Seller SDK)
-SILVECTOR_URL=http://127.0.0.1:8081 node sdk/examples/live-marketplace-seller/run-live-traffic.mjs
+# 3. Fire real TCP traffic across both Frontier Proxy and Seller SDK
+./node_modules/.bin/tsc -p deployments/sdk/typescript/tsconfig.json
+SILVECTOR_URL=http://127.0.0.1:8081 node deployments/sdk/examples/live-marketplace-seller/run-live-traffic.mjs
 ```
