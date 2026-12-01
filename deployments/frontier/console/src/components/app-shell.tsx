@@ -95,10 +95,12 @@ export function AppShell({basePath = "", children}: AppShellProps) {
     return <main className="bg-background text-foreground min-h-dvh">{children}</main>;
   }
 
+  const isOnDesk = normalizedPathname === "/";
+
   return (
     <AppLayout
       className="bg-background text-foreground"
-      footer={<ConduitFooter />}
+      footer={isOnDesk ? undefined : <ConduitFooter />}
       navbar={<DashboardNavbar normalizedPathname={normalizedPathname} onNavigate={navigate} />}
       navigate={navigate}
       toggleShortcut={false}

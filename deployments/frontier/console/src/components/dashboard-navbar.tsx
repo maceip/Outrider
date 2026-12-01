@@ -1,12 +1,13 @@
 "use client";
 
+import {Moon, Sun} from "@gravity-ui/icons";
 import {Button, Chip} from "@heroui/react";
 import {Navbar} from "@heroui-pro/react";
 
 import {useCoreStore} from "../lib/core-store";
 import {withWwwBasePath} from "../lib/www-base-path";
 
-import {useThemeMode} from "./theme-toggle";
+import {setSilvectorTheme, useThemeMode} from "./theme-toggle";
 
 export interface DashboardNavbarProps {
   normalizedPathname?: string;
@@ -31,26 +32,26 @@ export function DashboardNavbar({
 
   return (
     <Navbar
-      className="border-border bg-background border-b"
-      height="3rem"
+      className="border-separator bg-background border-b"
+      height="2.25rem"
       maxWidth="full"
       size="sm"
     >
-      <Navbar.Header className="justify-between gap-2 px-3 sm:gap-3 sm:px-4">
+      <Navbar.Header className="h-9 justify-between gap-2 px-3">
         <Navbar.Brand className="min-w-0 gap-2">
           {/* eslint-disable-next-line @next/next/no-img-element -- static export served under basePath */}
           <img
             alt="Silvector"
-            className="size-6 shrink-0 rounded-sm object-contain"
-            height={24}
+            className="size-5 shrink-0 rounded-sm object-contain"
+            height={20}
             src={withWwwBasePath(`/brand/${isDark ? "dark" : "light"}/conduit-icon-64.png`)}
-            width={24}
+            width={20}
           />
-          <span className="text-foreground truncate text-sm font-semibold tracking-[-0.02em]">
+          <span className="text-foreground truncate text-xs font-semibold tracking-[-0.02em]">
             Silvector
           </span>
           <Chip
-            className="hidden font-mono tabular-nums sm:inline-flex"
+            className="font-mono tabular-nums"
             color={connected ? "success" : "default"}
             size="sm"
             variant="soft"
@@ -59,7 +60,7 @@ export function DashboardNavbar({
           </Chip>
         </Navbar.Brand>
 
-        <Navbar.Content className="shrink-0 gap-1 sm:gap-1.5">
+        <Navbar.Content className="shrink-0 gap-1">
           {!isOnDesk ? (
             <Button
               size="sm"
@@ -69,12 +70,12 @@ export function DashboardNavbar({
               Live IPS
             </Button>
           ) : (
-            <span className="text-muted hidden pr-2 font-mono text-xs tabular-nums md:inline">
+            <span className="text-muted hidden pr-2 font-mono text-[11px] tabular-nums md:inline">
               {`${ipsEventCount} events · ${traffics.length} frames`}
             </span>
           )}
 
-          <Button size="sm" variant="tertiary" onPress={exportHar}>
+          <Button className="hidden sm:inline-flex" size="sm" variant="tertiary" onPress={exportHar}>
             Export HAR
           </Button>
           <Button
@@ -85,11 +86,21 @@ export function DashboardNavbar({
             Settings
           </Button>
           <Button
+            className="hidden sm:inline-flex"
             size="sm"
             variant={normalizedPathname === "/help" ? "secondary" : "ghost"}
             onPress={() => handleNavigate("/help")}
           >
             Help
+          </Button>
+          <Button
+            isIconOnly
+            aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
+            size="sm"
+            variant="ghost"
+            onPress={() => setSilvectorTheme(isDark ? "brutalism-light" : "brutalism-dark")}
+          >
+            {isDark ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />}
           </Button>
         </Navbar.Content>
       </Navbar.Header>

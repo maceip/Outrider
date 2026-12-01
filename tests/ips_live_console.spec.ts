@@ -281,19 +281,30 @@ test("Shared core powers both Frontier Runtime + Visualization Engine and Standa
     const agentRes = await agentFetch(`${storefront.url}/api/catalog?sku=DESK-MIC-X`);
     expect(agentRes.status).toBe(200);
 
-    // Inspect Live IPS Visualization Engine (Frontier + SDK unified stream)
+    // Inspect Live IPS Visualization Engine (Desktop Geometry B unified stream)
     await ipsTabs.getByText("Live IPS", { exact: true }).click();
+    await expect(page.getByTestId("ips-desktop-workbench")).toBeVisible();
+    await expect(page.getByTestId("ips-mobile-companion")).toHaveCount(0);
     await expect(page.getByText("Anthropic Claude Agent").first()).toBeVisible({ timeout: 10000 });
     await expect(page.getByText("OpenAI Shopping Agent").first()).toBeVisible();
     await expect(page.getByText("Perplexity Agent").first()).toBeVisible();
     await expect(page.getByText("meridian-pricing-agent").first()).toBeVisible();
 
+    // Verify Geometry B chrome budget: first data row starts cleanly near top (<= 165px)
+    const firstRowBox = await page
+      .getByRole("grid", { name: "Live IPS packet and SDK flow stream" })
+      .locator('[role="row"]')
+      .nth(1)
+      .boundingBox();
+    expect(firstRowBox?.y ?? 999).toBeLessThanOrEqual(165);
+
     // Select the blocked ClaudeBot checkout row so dissector highlights the real BLOCK verdict + headers + payload
     await page.getByText("Anthropic Claude Agent").first().click();
     await page.screenshot({ path: path.join(DECK_SCREENS_DIR, "frontier-live-ips.png") });
 
-    // Click Perplexity row and click "Block Agent" right from the dissector -> real HTTP 403 on wire!
+    // Click Perplexity row, pin it, and click "Block Agent" right from the locked Action Rail -> real HTTP 403 on wire!
     await page.getByText("Perplexity Agent").first().click();
+    await page.getByRole("button", { name: /^Pin #/ }).click();
     await page.getByRole("button", { name: "Block Agent" }).click();
     await expect(page.getByText(/Rule active: Block Perplexity Agent/)).toBeVisible();
 
@@ -303,7 +314,7 @@ test("Shared core powers both Frontier Runtime + Visualization Engine and Standa
     expect(blockedProxy.status).toBe(403);
     expect(blockedProxy.ipsHeader).toBe("BLOCK");
 
-    // Inspect upgraded Seller SDK Integration tab (live connected apps + workflows table!)
+    // Inspect upgraded Seller SDK Integration tab (columnar DataGrid + Workflows)
     await ipsTabs.getByText("Seller SDK", { exact: true }).click();
     await expect(page.getByText("Seller SDK & Agentic Workflow Integration")).toBeVisible();
     await expect(page.getByText("meridian-marketplace.shop").first()).toBeVisible();
@@ -320,6 +331,20 @@ test("Shared core powers both Frontier Runtime + Visualization Engine and Standa
     await expect(page.getByText(/api\/catalog/).first()).toBeVisible();
     await ipsTabs.getByText("Passes", { exact: true }).click();
     await expect(page.getByRole("button", { name: /Issue Pass/ }).first()).toBeVisible();
+
+    // PART B2: Verify Separate Mobile Companion Layout (390x844, zero shared min-w-[880px] DataGrid)
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByLabel("IPS console view").getByText("Live IPS", { exact: true }).click();
+    await expect(page.getByTestId("ips-mobile-companion")).toBeVisible();
+    await expect(page.getByTestId("ips-desktop-workbench")).toHaveCount(0);
+    const mobileOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(mobileOverflow).toBe(false);
+    await expect(page.getByRole("button", { name: /Block Agent/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Pin Hop|Pinned/ })).toBeVisible();
+    await page.screenshot({ path: path.join(DECK_SCREENS_DIR, "frontier-mobile-ips.png") });
+    await page.setViewportSize({ width: 1440, height: 900 });
 
     // PART C: Verify Presentation Deck end-button fix + embedded fresh live screenshots
     const deckUrl = pathToFileURL(
