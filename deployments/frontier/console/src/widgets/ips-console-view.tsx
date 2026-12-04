@@ -1180,7 +1180,7 @@ app.add_middleware(silvector_asgi_middleware(client))`;
                       name: "Enforce $200 Checkout Margin Floor",
                       path_prefix: "/checkout",
                       priority: 10,
-                      source_scope: "sdk",
+                      source_scope: "any",
                     })
                   }
                 >
