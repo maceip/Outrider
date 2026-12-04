@@ -652,6 +652,16 @@ impl Server {
                 .and_then(|conn| crate::commerce::ips::lookup_connection_ja4(c, &conn.connection_id))
         });
 
+        let ips_price_cents = parsed_url.as_ref().and_then(|u| {
+            u.query_pairs().find_map(|(k, v)| {
+                if k == "offer_cents" || k == "price_cents" {
+                    v.parse::<i64>().ok().filter(|&n| n > 0)
+                } else {
+                    None
+                }
+            })
+        });
+
         let mut ips_ctx_and_decision = if let Some(commerce) = &self.commerce {
             let ctx = crate::commerce::ips::InspectContext {
                 source: "proxy".to_owned(),
@@ -663,7 +673,7 @@ impl Server {
                 user_agent: ips_ua.clone(),
                 explicit_agent: None,
                 tls_ja4: ips_ja4.clone(),
-                price_cents: None,
+                price_cents: ips_price_cents,
                 pass_token: ips_pass_token.clone(),
                 status_code: None,
                 latency_ms: None,
