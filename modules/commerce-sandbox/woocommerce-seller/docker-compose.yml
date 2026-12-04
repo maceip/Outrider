@@ -1,0 +1,68 @@
+services:
+  db:
+    image: mariadb:11
+    container_name: silvector-woo-db
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: wordpress
+      MARIADB_ROOT_PASSWORD: rootpassword
+    volumes:
+      - wc_db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  wordpress:
+    image: wordpress:php8.3-apache
+    container_name: silvector-woo-web
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:4200:80"
+    environment:
+      WORDPRESS_DB_HOST: db:3306
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: wordpress
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_CONFIG_EXTRA: |
+        define('WP_MEMORY_LIMIT', '512M');
+        if (!empty($$_SERVER['HTTP_HOST'])) {
+          define('WP_HOME', 'http://' . $$_SERVER['HTTP_HOST']);
+          define('WP_SITEURL', 'http://' . $$_SERVER['HTTP_HOST']);
+        }
+    volumes:
+      - wc_wp_html:/var/www/html
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost/wp-json/wc/store/v1/products >/dev/null || curl -sf http://localhost/ >/dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  woo-setup:
+    image: wordpress:cli
+    container_name: silvector-woo-setup
+    user: "33:33"
+    depends_on:
+      db:
+        condition: service_healthy
+      wordpress:
+        condition: service_started
+    environment:
+      WORDPRESS_DB_HOST: db:3306
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: wordpress
+      WORDPRESS_DB_NAME: wordpress
+    volumes:
+      - wc_wp_html:/var/www/html
+      - ./provision-woo.sh:/usr/local/bin/provision-woo.sh:ro
+    entrypoint: ["sh", "/usr/local/bin/provision-woo.sh"]
+
+volumes:
+  wc_db_data:
+  wc_wp_html:

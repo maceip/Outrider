@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { runBuyerBrowserMission } from "../modules/commerce-sandbox/buyer-agent-browser/agent-browser.mjs";
-import { startWooCommerceServer } from "../modules/commerce-sandbox/woocommerce-seller/server.mjs";
+import { startWooCommerceStack } from "../modules/commerce-sandbox/woocommerce-seller/manage.mjs";
 
 if (
   !process.env.CI &&
@@ -40,10 +40,11 @@ async function waitForUrl(url: string): Promise<void> {
   throw new Error(`Endpoint did not become ready: ${url}`);
 }
 
-test("Outrider Frontier Proxy intermediates real WooCommerce storefront + Automated Buyer Browser traffic", async ({
+test("Outrider Frontier Proxy intermediates real WordPress + WooCommerce storefront & Automated Buyer Browser traffic", async ({
   page,
 }) => {
-  const configDir = await mkdtemp(path.join(tmpdir(), "silvector-sandbox-e2e-"));
+  const woo = await startWooCommerceStack();
+  const configDir = await mkdtemp(path.join(tmpdir(), "silvector-woo-e2e-"));
   const frontierPort = await pickFreePort();
   const baseUrl = `http://localhost:${frontierPort}`;
   const proxyUrl = `http://127.0.0.1:${frontierPort}`;
@@ -73,18 +74,14 @@ test("Outrider Frontier Proxy intermediates real WooCommerce storefront + Automa
     },
   );
 
-  // Pure un-instrumented WooCommerce storefront (`withSdk: false`): all IPS enforcement happens on Outrider wire proxy!
-  const storefront = await startWooCommerceServer({ port: 0, withSdk: false });
-
   try {
     await waitForUrl(`http://127.0.0.1:${frontierPort}/__proxyfor__/commerce/status`);
-    await waitForUrl(`${storefront.url}/health`);
 
     const adminToken = (
       await readFile(path.join(configDir, "outrider-admin-token"), "utf8")
     ).trim();
 
-    // Configure real Wire Proxy Margin Floor Rule via Frontier Admin API
+    // Enforce $200 Margin Floor purely on Outrider network proxy for WooCommerce Store API checkout
     const upsertRes = await fetch(`${baseUrl}/__proxyfor__/commerce/ips/rules/upsert`, {
       method: "POST",
       headers: {
@@ -92,7 +89,7 @@ test("Outrider Frontier Proxy intermediates real WooCommerce storefront + Automa
         Authorization: `Bearer ${adminToken}`,
       },
       body: JSON.stringify({
-        name: "WooCommerce Proxy $200 Margin Floor",
+        name: "WooCommerce Store API $200 Margin Floor",
         source_scope: "proxy",
         host_pattern: "",
         path_prefix: "/wp-json/wc/store/v1/checkout",
@@ -105,47 +102,44 @@ test("Outrider Frontier Proxy intermediates real WooCommerce storefront + Automa
     });
     expect(upsertRes.status).toBe(200);
 
-    // Mission A: Automated Buyer Browser (OpenAI) offers $249 -> allowed through proxy to WooCommerce!
+    // Mission A: Automated Buyer Browser (OpenAI) buys Studio ANC Headphones at $249 -> ALLOW & real WP Order created!
     const allowOutcome = await runBuyerBrowserMission({
       proxyUrl,
-      storefrontUrl: storefront.url,
+      storefrontUrl: woo.url,
       persona: "openai",
       sku: "PRO-ANC-900",
-      offerCents: 24900,
+      couponCode: null,
       headless: true,
     });
+    expect(allowOutcome.cartTotalCents).toBe(24900);
     expect(allowOutcome.checkoutStatus).toBe(200);
     expect(allowOutcome.ipsVerdict).toBe("ALLOW");
-    expect(allowOutcome.checkoutText).toContain("ORDER CONFIRMED");
-    expect(storefront.orders.length).toBe(1);
+    expect(Number(allowOutcome.orderId ?? 0)).toBeGreaterThan(0);
+    expect(allowOutcome.pageUrl).toContain("order-received");
 
-    // Mission B: Automated Buyer Browser (Claude) offers $149 -> blocked on the wire by Outrider proxy (403)!
+    // Mission B: Automated Buyer Browser (Claude) stacks 40% coupon AGENT40 ($149.40) -> BLOCKED (403) on Outrider wire!
     const blockOutcome = await runBuyerBrowserMission({
       proxyUrl,
-      storefrontUrl: storefront.url,
+      storefrontUrl: woo.url,
       persona: "claude",
       sku: "PRO-ANC-900",
-      offerCents: 14900,
+      couponCode: "AGENT40",
       headless: true,
     });
+    expect(blockOutcome.cartTotalCents).toBe(14940);
     expect(blockOutcome.checkoutStatus).toBe(403);
     expect(blockOutcome.ipsVerdict).toBe("BLOCK");
-    expect(blockOutcome.checkoutText).toContain("CHECKOUT BLOCKED");
-    // Backend WooCommerce never received the blocked checkout!
-    expect(storefront.orders.length).toBe(1);
+    expect(blockOutcome.orderId).toBeNull();
 
-    // Verify Outrider Visualization Engine captured both real browser journeys & wire frames!
+    // Verify Outrider Live IPS Console displays both real WooCommerce browser flows and passive cart quotes
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${baseUrl}/__proxyfor__/`, { waitUntil: "domcontentloaded" });
     await expect(page.getByText("OpenAI Shopping Agent").first()).toBeVisible({ timeout: 10000 });
     await expect(page.getByText("Anthropic Claude Agent").first()).toBeVisible();
-    await expect(
-      page.getByText(/\/wp-json\/wc\/store\/v1\/checkout\?offer_cents=14900/).first(),
-    ).toBeVisible();
-    await expect(page.getByText("$149.00").first()).toBeVisible();
+    await expect(page.getByText(/\/wp-json\/wc\/store\/v1\/checkout/).first()).toBeVisible();
+    await expect(page.getByText("$149.40").first()).toBeVisible();
     await expect(page.getByText("$249.00").first()).toBeVisible();
   } finally {
-    await new Promise<void>((resolve) => storefront.server.close(() => resolve()));
     frontierProc.kill("SIGTERM");
     await rm(configDir, { recursive: true, force: true }).catch(() => {});
   }

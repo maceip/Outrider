@@ -35,12 +35,13 @@ use hyper_util::{
 use pin_project_lite::pin_project;
 use serde::Serialize;
 use std::{
+    collections::HashMap,
     fs::File,
     io::Write,
     path::PathBuf,
     pin::Pin,
     process,
-    sync::Arc,
+    sync::{Arc, Mutex},
     task::{Context, Poll},
 };
 use tokio::{
@@ -148,6 +149,7 @@ impl ServerBuilder {
         if let Some(commerce) = &self.commerce {
             let _ = state.commerce.set(commerce.clone());
         }
+        let wc_session_totals = Arc::new(Mutex::new(HashMap::new()));
         Arc::new(Server {
             mcp,
             commerce: self.commerce.clone(),
@@ -158,8 +160,82 @@ impl ServerBuilder {
             web: self.web,
             dashboard_dir: self.dashboard_dir,
             state,
+            wc_session_totals,
             temp_dir,
         })
+    }
+}
+
+fn extract_wc_session_token(header_val: &str) -> Option<String> {
+    for part in header_val.split(';') {
+        let trimmed = part.trim();
+        if let Some((name, val)) = trimmed.split_once('=')
+            && name.trim().starts_with("wp_woocommerce_session_")
+        {
+            let token = val.trim();
+            if !token.is_empty() {
+                return Some(token.to_owned());
+            }
+        }
+    }
+    None
+}
+
+async fn observe_wc_cart_total(traffic: &Traffic, cache: &Mutex<HashMap<String, i64>>) {
+    if !traffic.uri.contains("/wp-json/wc/store/v1/") {
+        return;
+    }
+    let Ok(parsed) = url::Url::parse(&traffic.uri) else {
+        return;
+    };
+    let Some(host) = parsed.host_str() else {
+        return;
+    };
+    let mut session_token = None;
+    if let Some(res_headers) = &traffic.res_headers {
+        for h in &res_headers.items {
+            if h.name.eq_ignore_ascii_case("set-cookie")
+                && let Some(tok) = extract_wc_session_token(&h.value)
+            {
+                session_token = Some(tok);
+                break;
+            }
+        }
+    }
+    if session_token.is_none()
+        && let Some(req_headers) = &traffic.req_headers
+    {
+        for h in &req_headers.items {
+            if h.name.eq_ignore_ascii_case("cookie")
+                && let Some(tok) = extract_wc_session_token(&h.value)
+            {
+                session_token = Some(tok);
+                break;
+            }
+        }
+    }
+    let Some(tok) = session_token else {
+        return;
+    };
+    let (_, Some(res_body)) = traffic.bodies(false).await else {
+        return;
+    };
+    let Ok(json) = serde_json::from_str::<serde_json::Value>(&res_body.value) else {
+        return;
+    };
+    let total_raw = json.get("totals").and_then(|t| t.get("total_price"));
+    let total_cents = match total_raw {
+        Some(serde_json::Value::String(s)) => s.parse::<i64>().ok(),
+        Some(serde_json::Value::Number(n)) => n.as_i64(),
+        _ => None,
+    };
+    if let Some(cents) = total_cents.filter(|&c| c > 0)
+        && let Ok(mut guard) = cache.lock()
+    {
+        if guard.len() >= 4096 {
+            guard.clear();
+        }
+        guard.insert(format!("{host}::{tok}"), cents);
     }
 }
 
@@ -178,6 +254,7 @@ pub struct Server {
     web: bool,
     dashboard_dir: Option<PathBuf>,
     state: Arc<State>,
+    wc_session_totals: Arc<Mutex<HashMap<String, i64>>>,
     temp_dir: PathBuf,
 }
 
@@ -217,11 +294,15 @@ impl Server {
                 }
             }
         });
+        let cache_for_done = self.wc_session_totals.clone();
         tokio::spawn(async move {
             while let Some((gid, raw_size)) = traffic_done_rx.recv().await {
                 let state = self.state.clone();
+                let cache = cache_for_done.clone();
                 tokio::spawn(async move {
-                    state.done_traffic(gid, raw_size).await;
+                    if let Some(traffic) = state.done_traffic(gid, raw_size).await {
+                        observe_wc_cart_total(&traffic, &cache).await;
+                    }
                 });
             }
         });
@@ -652,15 +733,23 @@ impl Server {
                 .and_then(|conn| crate::commerce::ips::lookup_connection_ja4(c, &conn.connection_id))
         });
 
-        let ips_price_cents = parsed_url.as_ref().and_then(|u| {
-            u.query_pairs().find_map(|(k, v)| {
-                if k == "offer_cents" || k == "price_cents" {
-                    v.parse::<i64>().ok().filter(|&n| n > 0)
-                } else {
-                    None
-                }
+        let ips_price_cents = parsed_url
+            .as_ref()
+            .and_then(|u| {
+                u.query_pairs().find_map(|(k, v)| {
+                    if k == "offer_cents" || k == "price_cents" {
+                        v.parse::<i64>().ok().filter(|&n| n > 0)
+                    } else {
+                        None
+                    }
+                })
             })
-        });
+            .or_else(|| {
+                let cookie_val = req.headers().get(http::header::COOKIE)?.to_str().ok()?;
+                let tok = extract_wc_session_token(cookie_val)?;
+                let guard = self.wc_session_totals.lock().ok()?;
+                guard.get(&format!("{ips_host}::{tok}")).copied()
+            });
 
         let mut ips_ctx_and_decision = if let Some(commerce) = &self.commerce {
             let ctx = crate::commerce::ips::InspectContext {

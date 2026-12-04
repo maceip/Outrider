@@ -2,9 +2,9 @@
 /**
  * Automated Buyer Agent Browser (modules/commerce-sandbox/buyer-agent-browser).
  *
- * Launches a real Playwright Chromium instance routed strictly through Outrider / Silvector's
- * forward HTTP proxy (`--proxy-server` + `--proxy-bypass-list=<-loopback>`), navigates the
- * WooCommerce storefront DOM, inspects catalog items, adds to cart, and submits checkout offers.
+ * Drives a real Playwright Chrome/Chromium browser routed through Outrider / Silvector proxy
+ * (`--proxy-server` + `--proxy-bypass-list=<-loopback>`) against genuine WordPress + WooCommerce
+ * (/wp-json/wc/store/v1/* + WooCommerce Blocks Cart & Checkout).
  */
 import { existsSync } from "node:fs";
 import { chromium } from "@playwright/test";
@@ -13,33 +13,38 @@ export const BUYER_PERSONAS = {
   openai: {
     name: "OpenAI Shopping Agent",
     userAgent: "Mozilla/5.0 (compatible; ChatGPT-User/1.0; +https://openai.com/bot)",
-    billingName: "ChatGPT Operator",
-    billingEmail: "operator@openai-buyer.local",
+    firstName: "Operator",
+    lastName: "OpenAI",
+    email: "operator@openai-buyer.local",
   },
   claude: {
     name: "Anthropic Claude Agent",
     userAgent: "Mozilla/5.0 (compatible; ClaudeBot/1.0; +claudebot@anthropic.com)",
-    billingName: "Claude Shopping Assistant",
-    billingEmail: "buyer@anthropic-agent.local",
+    firstName: "Claude",
+    lastName: "BuyerAgent",
+    email: "buyer@anthropic-agent.local",
   },
   perplexity: {
     name: "Perplexity Agent",
     userAgent: "Mozilla/5.0 (compatible; PerplexityBot/1.0; +https://perplexity.ai)",
-    billingName: "Perplexity Buy With Pro",
-    billingEmail: "comet@perplexity-buyer.local",
+    firstName: "Perplexity",
+    lastName: "Comet",
+    email: "comet@perplexity-buyer.local",
   },
   gemini: {
     name: "Google Gemini Agent",
     userAgent: "Mozilla/5.0 (compatible; Google-Extended/1.0; GeminiShopper)",
-    billingName: "Gemini Commerce Agent",
-    billingEmail: "agent@gemini-buyer.local",
+    firstName: "Gemini",
+    lastName: "Shopper",
+    email: "agent@gemini-buyer.local",
   },
   browser: {
     name: "Human Shopper Browser",
     userAgent:
       "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36",
-    billingName: "Direct Human Shopper",
-    billingEmail: "shopper@desktop.local",
+    firstName: "Direct",
+    lastName: "Shopper",
+    email: "shopper@desktop.local",
   },
 };
 
@@ -59,13 +64,14 @@ export async function runBuyerBrowserMission({
   storefrontUrl = process.env.WC_URL ?? "http://127.0.0.1:4200",
   persona = "openai",
   sku = "PRO-ANC-900",
-  offerCents = 24900,
+  couponCode = null,
   passToken = null,
   headless = process.env.HEADED !== "1",
   keepOpenMs = 0,
 } = {}) {
   const profile = BUYER_PERSONAS[persona] ?? BUYER_PERSONAS.openai;
   const channel = resolveChromeChannel();
+  const rootUrl = storefrontUrl.replace(/\/+$/, "");
 
   const browser = await chromium.launch({
     headless,
@@ -76,59 +82,125 @@ export async function runBuyerBrowserMission({
 
   try {
     const context = await browser.newContext({
+      ignoreHTTPSErrors: true,
       userAgent: profile.userAgent,
       ...(passToken ? { extraHTTPHeaders: { "x-silvector-pass": passToken } } : {}),
     });
     const page = await context.newPage();
-    page.setDefaultTimeout(12_000);
+    page.setDefaultTimeout(20_000);
 
     const observedResponses = [];
     page.on("response", (res) => {
       const u = res.url();
-      if (u.startsWith(storefrontUrl)) {
+      if (u.startsWith(rootUrl)) {
+        const parsed = new URL(u);
         observedResponses.push({
-          url: new URL(u).pathname + new URL(u).search,
+          url: parsed.pathname + parsed.search,
           status: res.status(),
           ipsHeader: res.headers()["x-silvector-ips"] ?? null,
         });
       }
     });
 
-    // Step 1: Load WooCommerce storefront homepage through Outrider proxy
-    await page.goto(storefrontUrl, { waitUntil: "domcontentloaded" });
-    await page.waitForSelector(`button[data-add-sku="${sku}"]`);
+    // Step 1: Load genuine WordPress + WooCommerce Storefront homepage via Outrider proxy
+    await page.goto(`${rootUrl}/`, { waitUntil: "domcontentloaded" });
 
-    // Step 2: Query Store REST API products endpoint from inside browser context
-    await page.evaluate(async () => {
-      await fetch("/wp-json/wc/store/v1/products").then((r) => r.json());
+    // Step 2: Query genuine WooCommerce Store REST API to resolve target product ID & price
+    const catalog = await page.evaluate(async () => {
+      const res = await fetch("/wp-json/wc/store/v1/products");
+      return res.json();
     });
+    const product =
+      Array.isArray(catalog)
+        ? (catalog.find((p) => p.sku === sku) ?? catalog[0])
+        : null;
+    if (!product) {
+      throw new Error(`SKU ${sku} not found in WooCommerce Store API`);
+    }
 
-    // Step 3: Add target SKU to WooCommerce cart via DOM click
-    await page.locator(`button[data-add-sku="${sku}"]`).click();
-    await page.waitForSelector("#wc-notice.status-ok, #wc-notice.status-err");
+    // Step 3: Click real "Add to cart" button on the WooCommerce storefront DOM
+    const addBtn = page.locator(`[data-product_id="${product.id}"]`).first();
+    await addBtn.waitFor({ state: "visible" });
+    await Promise.all([
+      page.waitForResponse(
+        (res) =>
+          (res.url().includes("wc-ajax=add_to_cart") ||
+            res.url().includes("/wp-json/wc/store/v1/cart/add-item")) &&
+          res.status() < 400,
+      ),
+      addBtn.click(),
+    ]);
 
-    // Step 4: Navigate to Cart -> Checkout
-    await page.locator("#cart-link").click();
-    await page.waitForURL("**/cart");
-    await page.getByRole("link", { name: "Proceed to Checkout" }).click();
-    await page.waitForURL("**/checkout");
+    // Step 4: Inspect real WooCommerce Cart page & Store API totals (and optionally apply coupon)
+    await page.goto(`${rootUrl}/cart/`, { waitUntil: "domcontentloaded" });
+    const cartState = await page.evaluate(async (coupon) => {
+      const getRes = await fetch("/wp-json/wc/store/v1/cart");
+      const nonce = getRes.headers.get("nonce") ?? "";
+      let cart = await getRes.json();
+      if (coupon) {
+        const applyRes = await fetch("/wp-json/wc/store/v1/cart/apply-coupon", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            ...(nonce ? { Nonce: nonce } : {}),
+          },
+          body: JSON.stringify({ code: coupon }),
+        });
+        if (applyRes.ok) {
+          cart = await applyRes.json();
+        }
+      }
+      return cart;
+    }, couponCode);
 
-    // Step 5: Fill offer/buyer fields and submit live checkout through Outrider proxy
-    await page.fill("#billing_name", profile.billingName);
-    await page.fill("#billing_email", profile.billingEmail);
-    await page.fill("#offer_cents", String(offerCents));
+    const observedTotalCents = Number(cartState?.totals?.total_price ?? product.prices?.price ?? 0);
+
+    // Step 5: Navigate to genuine WooCommerce Blocks Checkout page
+    await page.goto(`${rootUrl}/checkout/`, { waitUntil: "networkidle" });
+    await page.locator("#email").waitFor({ state: "visible" });
+    await page.fill("#email", profile.email);
+    await page.fill("#shipping-first_name", profile.firstName);
+    await page.fill("#shipping-last_name", profile.lastName);
+    await page.fill("#shipping-address_1", "742 Evergreen Market Way");
+    await page.fill("#shipping-city", "San Francisco");
+    await page.selectOption("#shipping-state", "CA");
+    await page.fill("#shipping-postcode", "94107");
+    if (await page.locator("#shipping-phone").count()) {
+      await page.fill("#shipping-phone", "4155550199");
+    }
+    const codOption = page.locator("#radio-control-wc-payment-method-options-cod");
+    if (await codOption.count()) {
+      await codOption.check().catch(() => {});
+    }
+    await page.locator("h1").first().click().catch(() => {});
+
+    // Allow WooCommerce Blocks debounced /wp-json/wc/store/v1/batch address & shipping sync to settle
+    await page.waitForTimeout(900);
+    await page.waitForLoadState("networkidle");
+
+    // Step 6: Submit real WooCommerce checkout via Outrider proxy
+    const placeOrderBtn = page.getByRole("button", { name: "Place Order" });
+    await placeOrderBtn.waitFor({ state: "visible" });
+    await placeOrderBtn.scrollIntoViewIfNeeded();
 
     const [checkoutResponse] = await Promise.all([
       page.waitForResponse(
-        (res) => res.url().includes("/wp-json/wc/store/v1/checkout") && res.request().method() === "POST",
+        (res) =>
+          res.url().includes("/wp-json/wc/store/v1/checkout") &&
+          res.request().method() === "POST",
       ),
-      page.locator("#btn-place-order").click(),
+      placeOrderBtn.click(),
     ]);
 
-    await page.waitForSelector("#checkout-result.status-ok, #checkout-result.status-err");
-    const checkoutText = (await page.locator("#checkout-result").innerText()).trim();
     const checkoutStatus = checkoutResponse.status();
     const ipsVerdict = checkoutResponse.headers()["x-silvector-ips"] ?? null;
+    const checkoutPayload = await checkoutResponse.json().catch(() => ({}));
+
+    if (checkoutStatus >= 200 && checkoutStatus < 300) {
+      await page.waitForURL("**/order-received/**", { timeout: 10_000 }).catch(() => {});
+    } else {
+      await page.waitForTimeout(300);
+    }
 
     if (keepOpenMs > 0) {
       await page.waitForTimeout(keepOpenMs);
@@ -137,11 +209,15 @@ export async function runBuyerBrowserMission({
     return {
       persona,
       agentName: profile.name,
-      sku,
-      offerCents,
+      sku: product.sku,
+      couponCode,
+      cartTotalCents: observedTotalCents,
       checkoutStatus,
       ipsVerdict,
-      checkoutText,
+      orderId: checkoutPayload?.order_id ?? null,
+      orderNumber: checkoutPayload?.order_number ?? null,
+      checkoutResponse: checkoutPayload,
+      pageUrl: page.url(),
       observedResponses,
     };
   } finally {
@@ -157,7 +233,7 @@ function parseCliArgs(argv) {
     else if (k === "--storefront") out.storefrontUrl = argv[++i];
     else if (k === "--persona") out.persona = argv[++i];
     else if (k === "--sku") out.sku = argv[++i];
-    else if (k === "--offer-cents") out.offerCents = Number(argv[++i]);
+    else if (k === "--coupon") out.couponCode = argv[++i];
     else if (k === "--pass-token") out.passToken = argv[++i];
     else if (k === "--headed") out.headless = false;
     else if (k === "--loop") out.loop = true;
@@ -171,9 +247,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const loop = Boolean(args.loop);
   const intervalMs = Number.isFinite(args.intervalMs) ? args.intervalMs : 8000;
   const missions = [
-    { persona: args.persona ?? "openai", sku: args.sku ?? "PRO-ANC-900", offerCents: args.offerCents ?? 24900 },
-    { persona: args.persona ?? "claude", sku: args.sku ?? "PRO-ANC-900", offerCents: args.offerCents ?? 14900 },
-    { persona: args.persona ?? "perplexity", sku: args.sku ?? "DESK-MIC-X", offerCents: args.offerCents ?? 29900 },
+    { persona: args.persona ?? "openai", sku: args.sku ?? "PRO-ANC-900", couponCode: args.couponCode ?? null },
+    { persona: args.persona ?? "claude", sku: args.sku ?? "PRO-ANC-900", couponCode: args.couponCode ?? "AGENT40" },
+    { persona: args.persona ?? "perplexity", sku: args.sku ?? "DESK-MIC-X", couponCode: args.couponCode ?? null },
   ];
 
   if (!loop) {
@@ -192,7 +268,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
           ...m,
         });
         console.log(
-          `[buyer-browser] ${res.agentName} | SKU=${res.sku} | offer=${res.offerCents}c -> HTTP ${res.checkoutStatus} [${res.ipsVerdict ?? "—"}]`,
+          `[buyer-browser] ${res.agentName} | SKU=${res.sku} | total=$${(res.cartTotalCents / 100).toFixed(2)} -> HTTP ${res.checkoutStatus} [${res.ipsVerdict ?? "—"}] order=${res.orderId ?? "blocked"}`,
         );
       } catch (err) {
         console.error("[buyer-browser] mission failed:", err instanceof Error ? err.message : err);

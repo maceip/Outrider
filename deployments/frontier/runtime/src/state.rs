@@ -97,17 +97,17 @@ impl State {
         let _ = self.traffics_notifier.send(head);
     }
 
-    pub async fn done_traffic(&self, gid: usize, raw_size: u64) {
+    pub async fn done_traffic(&self, gid: usize, raw_size: u64) -> Option<Traffic> {
         let mut traffics = self.traffics.lock().await;
-        let Some((id, traffic)) = traffics.iter_mut().find(|(_, v)| v.gid == gid) else {
-            return;
-        };
+        let (id, traffic) = traffics.iter_mut().find(|(_, v)| v.gid == gid)?;
 
         traffic.uncompress_res_file().await;
         traffic.done_res_body(raw_size);
 
-        self.persist_traffic(*id, traffic).await;
-        let head = traffic.head(*id);
+        let id_copy = *id;
+        let snapshot = traffic.clone();
+        self.persist_traffic(id_copy, traffic).await;
+        let head = traffic.head(id_copy);
         let _ = self.traffics_notifier.send(head);
         match self.print_mode {
             PrintMode::Nothing => {}
@@ -118,6 +118,7 @@ impl State {
                 println!("{}", traffic.markdown().await);
             }
         }
+        Some(snapshot)
     }
 
     pub async fn get_traffic(&self, id: usize) -> Option<Traffic> {

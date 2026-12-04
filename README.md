@@ -18,7 +18,7 @@ Silvector separates its two deployment shapes cleanly in the repository while co
 | [`core/`](./core/) | Shared Rust crate (`silvector-core`) + canonical `schema/ips-protocol.json` — single source of truth for agent fingerprinting, IPS rules, margin floors, and SQLite persistence |
 | [`deployments/frontier/`](./deployments/frontier/) | **Frontier Deployment:** `runtime/` (full Rust MCP/HTTP(S) gateway) + `console/` (embedded live IPS Visualization Engine) |
 | [`deployments/sdk/`](./deployments/sdk/) | **SDK Deployment:** `collector/` (standalone `silvector-collector` Rust binary pulling from `core/`), `typescript/` (`@silvector/seller-sdk`), `python/` (`silvector-seller`), and `examples/` |
-| [`modules/commerce-sandbox/`](./modules/commerce-sandbox/) | **Standalone Commerce Sandbox:** WooCommerce-style seller storefront (`:4200`) + Automated Playwright Buyer Agent Browser routed strictly through Outrider proxy (`:8081`) |
+| [`modules/commerce-sandbox/`](./modules/commerce-sandbox/) | **Standalone Commerce Sandbox:** Genuine WordPress + MariaDB + open-source WooCommerce Docker stack (`:4200`) + Automated Playwright Buyer Browser routed through Outrider proxy (`:8081`) |
 | [`docs/`](./docs/) | [`ARCHITECTURE.md`](./docs/ARCHITECTURE.md) and interactive presentations under [`docs/presentations/`](./docs/presentations/silvector-overview.html) |
 | [`assets/`](./assets/) | Silvector brand lockups, square ad tiles (`1080×1080`), OG cards, banners, icons, stills, and 3D emblem loops |
 | [`tests/`](./tests/) | End-to-end Playwright suite verifying Frontier Runtime, standalone SDK Collector, Visualization Engine, and presentation navigation |

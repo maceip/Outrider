@@ -2,10 +2,14 @@ export interface BuyerMissionOutcome {
   persona: string;
   agentName: string;
   sku: string;
-  offerCents: number;
+  couponCode: string | null;
+  cartTotalCents: number;
   checkoutStatus: number;
   ipsVerdict: string | null;
-  checkoutText: string;
+  orderId: number | null;
+  orderNumber: string | null;
+  checkoutResponse: Record<string, unknown>;
+  pageUrl: string;
   observedResponses: Array<{
     url: string;
     status: number;
@@ -18,7 +22,7 @@ export function runBuyerBrowserMission(options?: {
   storefrontUrl?: string;
   persona?: "openai" | "claude" | "perplexity" | "gemini" | "browser";
   sku?: string;
-  offerCents?: number;
+  couponCode?: string | null;
   passToken?: string | null;
   headless?: boolean;
   keepOpenMs?: number;
