@@ -61,7 +61,7 @@ fn may_change_tools(event: &Value, session: &str) -> bool {
     }
     event["session_id"].as_str().is_none_or(|s| s == session)
 }
-const BUILTINS: [&str; 7] = [
+const BUILTINS: [&str; 10] = [
     "outrider_catalog",
     "outrider_fingerprint_me",
     "outrider_run_probe",
@@ -69,6 +69,9 @@ const BUILTINS: [&str; 7] = [
     "outrider_checkout_bundle",
     "outrider_verify_receipt",
     "outrider_receipt_status",
+    "outrider_commerce_offer_widget",
+    "outrider_commerce_quote",
+    "outrider_commerce_checkout",
 ];
 impl CommerceGateway {
     pub fn new(commerce: Arc<Commerce>) -> Self {
@@ -367,7 +370,101 @@ impl CommerceGateway {
             .clone())
     }
     fn builtin(name: &str) -> Tool {
+        if let Some(tool) = super::ui_widgets::builtin_tool(name) {
+            return tool;
+        }
         Tool::new(name.to_owned(),match name {"outrider_catalog"=>"List configured catalog and receipt requirements", "outrider_fingerprint_me"=>"Read your own captured fingerprint evidence","outrider_run_probe"=>"Run a disclosed capability probe","outrider_synthesized_offers"=>"Read or synthesize session bundle offers","outrider_checkout_bundle"=>"Present an operator-issued receipt to unlock or execute a bundle","outrider_verify_receipt"=>"Verify a capability receipt for your own subject",_=>"Read remaining quota and expiry of your own receipts"},Arc::new(json!({"type":"object","properties":{"bundle_id":{"type":"string"},"receipt":{"type":"string"},"execute":{"type":"boolean"},"tool_arguments":{"type":"object"}}}).as_object().unwrap().clone()))
+    }
+    fn ui_call_context(
+        &self,
+        context: &RequestContext<RoleServer>,
+        args: &serde_json::Map<String, Value>,
+    ) -> super::ui_widgets::McpToolCallContext {
+        let parts = context.extensions.get::<http::request::Parts>();
+        let meta = serde_json::to_value(&context.meta).ok();
+        let pass_token = args
+            .get("pass_token")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .or_else(|| {
+                meta.as_ref()
+                    .and_then(|m| m["outrider/receipt"].as_str())
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned)
+            })
+            .or_else(|| {
+                parts
+                    .and_then(|p| {
+                        p.headers
+                            .get("x-silvector-pass")
+                            .or_else(|| p.headers.get("x-outrider-pass"))
+                    })
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned)
+            })
+            .or_else(|| {
+                parts
+                    .and_then(|p| p.headers.get("authorization"))
+                    .and_then(|v| v.to_str().ok())
+                    .and_then(|s| {
+                        s.strip_prefix("Bearer ")
+                            .or_else(|| s.strip_prefix("bearer "))
+                    })
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned)
+            });
+        let user_agent = parts
+            .and_then(|p| p.headers.get("user-agent"))
+            .and_then(|v| v.to_str().ok())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .or_else(|| {
+                context
+                    .client_info()
+                    .map(|c| c.name.clone())
+                    .filter(|s| !s.is_empty())
+            })
+            .unwrap_or_default();
+        let mut headers_map = serde_json::Map::new();
+        if let Some(p) = parts {
+            for (k, v) in p.headers.iter() {
+                if let Ok(val) = v.to_str() {
+                    let redacted = if k.as_str().eq_ignore_ascii_case("authorization")
+                        || k.as_str().eq_ignore_ascii_case("cookie")
+                    {
+                        "[redacted]".to_owned()
+                    } else {
+                        val.to_owned()
+                    };
+                    headers_map.insert(k.as_str().to_owned(), Value::String(redacted));
+                }
+            }
+        }
+        if let Some(c) = context.client_info() {
+            headers_map.insert(
+                "x-mcp-client".to_owned(),
+                Value::String(c.name.clone()),
+            );
+        }
+        let explicit_agent = args
+            .get("agent_id")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned);
+        super::ui_widgets::McpToolCallContext {
+            user_agent,
+            pass_token,
+            request_headers: Value::Object(headers_map),
+            explicit_agent,
+        }
     }
     async fn call(
         &self,
@@ -400,7 +497,10 @@ impl CommerceGateway {
             }
             request.request_state = None;
             request.input_responses = None;
-        } else if is_2026 && request.request_state.is_none() {
+        } else if is_2026
+            && request.request_state.is_none()
+            && !super::ui_widgets::is_ui_tool(request.name.as_ref())
+        {
             let forced = request.name == "outrider_run_probe";
             let policy = *self.commerce.probe_policy.read().unwrap();
             let seen = {
@@ -481,6 +581,21 @@ impl CommerceGateway {
                 return Ok(complete(
                     json!({"receipts":rows.iter().map(|r|json!({"receipt_id":r["receipt_id"],"bundle_id":r["bundle_id"],"remaining_calls":r["remaining_calls"],"expires_at_unix":r["expires_at_unix"],"revoked":r["revoked"]})).collect::<Vec<_>>()}),
                 ));
+            }
+            "outrider_commerce_offer_widget" => {
+                return Ok(super::ui_widgets::offer_widget(&self.commerce, &args).await.into());
+            }
+            "outrider_commerce_quote" => {
+                let call_ctx = self.ui_call_context(&context, &args);
+                return Ok(super::ui_widgets::quote(&self.commerce, &args, &call_ctx)
+                    .await
+                    .into());
+            }
+            "outrider_commerce_checkout" => {
+                let call_ctx = self.ui_call_context(&context, &args);
+                return Ok(super::ui_widgets::checkout(&self.commerce, &args, &call_ctx)
+                    .await
+                    .into());
             }
             _ => {}
         }
@@ -700,10 +815,23 @@ impl CommerceGateway {
 }
 impl ServerHandler for CommerceGateway {
     fn supported_protocol_versions(&self) -> Cow<'static, [ProtocolVersion]> {
-        Cow::Borrowed(&[ProtocolVersion::V_2026_07_28])
+        Cow::Borrowed(&[
+            ProtocolVersion::V_2026_07_28,
+            ProtocolVersion::V_2025_11_25,
+            ProtocolVersion::V_2025_06_18,
+        ])
     }
     fn get_info(&self) -> ServerConfig {
-        let mut info=ServerConfig::new(ServerCapabilities::builder().enable_tools().enable_tool_list_changed().enable_resources().enable_prompts().enable_skills_with_directory_read().enable_tasks().build()).with_instructions("Silvector uses operator-issued Ed25519 receipts. No agent action issues a receipt. Supply Outrider-Session-Id or _meta outrider/session_id (a random UUID you keep secret) to retain a logical session across stateless HTTP connections; Silvector reports only a digest of it as your session id. Automatic capability probes disclose their purpose.");
+        let mut capabilities = ServerCapabilities::builder()
+            .enable_tools()
+            .enable_tool_list_changed()
+            .enable_resources()
+            .enable_prompts()
+            .enable_skills_with_directory_read()
+            .enable_tasks()
+            .build();
+        super::ui_widgets::insert_ui_extension(&mut capabilities.extensions);
+        let mut info = ServerConfig::new(capabilities).with_instructions("Silvector uses operator-issued Ed25519 receipts. No agent action issues a receipt. Supply Outrider-Session-Id or _meta outrider/session_id (a random UUID you keep secret) to retain a logical session across stateless HTTP connections; Silvector reports only a digest of it as your session id. Automatic capability probes disclose their purpose.");
         info.protocol_version = ProtocolVersion::V_2026_07_28;
         info
     }
@@ -871,6 +999,7 @@ impl ServerHandler for CommerceGateway {
                 );
             }
         }
+        resources.extend(super::ui_widgets::ui_resources());
         Ok(ListResourcesResult::with_all_items(resources)
             .with_ttl_ms(0)
             .with_cache_scope(CacheScope::Private))
@@ -881,6 +1010,11 @@ impl ServerHandler for CommerceGateway {
         c: RequestContext<RoleServer>,
     ) -> Result<ReadResourceResponse, ErrorData> {
         let (s, u) = self.session(&c, None).await.map_err(error)?;
+        if super::ui_widgets::is_ui_resource(&r.uri) {
+            return super::ui_widgets::read_ui_resource(&r.uri)
+                .map(Into::into)
+                .ok_or_else(|| error("Unknown UI resource"));
+        }
         let allowed = self.allowed_skill_files(&self.entitled(&s, &u).map_err(error)?);
         if allowed.contains(&r.uri) {
             return self

@@ -18,7 +18,7 @@ use http::{
     },
     uri::{Authority, Scheme},
 };
-use http_body_util::{BodyExt, Full, StreamBody, combinators::BoxBody};
+use http_body_util::{BodyExt, Full, Limited, StreamBody, combinators::BoxBody};
 use hyper::{
     Method, StatusCode, Uri,
     body::{Body, Frame, Incoming},
@@ -733,7 +733,7 @@ impl Server {
                 .and_then(|conn| crate::commerce::ips::lookup_connection_ja4(c, &conn.connection_id))
         });
 
-        let ips_price_cents = parsed_url
+        let mut ips_price_cents = parsed_url
             .as_ref()
             .and_then(|u| {
                 u.query_pairs().find_map(|(k, v)| {
@@ -745,11 +745,72 @@ impl Server {
                 })
             })
             .or_else(|| {
-                let cookie_val = req.headers().get(http::header::COOKIE)?.to_str().ok()?;
-                let tok = extract_wc_session_token(cookie_val)?;
-                let guard = self.wc_session_totals.lock().ok()?;
-                guard.get(&format!("{ips_host}::{tok}")).copied()
+                req.headers()
+                    .get("x-silvector-price-cents")
+                    .and_then(|v| v.to_str().ok())
+                    .and_then(|s| s.trim().parse::<i64>().ok())
+                    .filter(|&n| n >= 0)
             });
+
+        let should_buffer_json = self.commerce.is_some()
+            && matches!(method, Method::POST | Method::PUT)
+            && req
+                .headers()
+                .get(CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .is_some_and(|ct| ct.trim().to_ascii_lowercase().starts_with("application/json"));
+
+        let (req_parts, incoming_body) = req.into_parts();
+        let mut ips_payload = serde_json::json!({});
+        enum ReqBodySource {
+            Buffered(Bytes),
+            Streaming(Incoming),
+        }
+        let req_body_source = if should_buffer_json {
+            let collected = match Limited::new(incoming_body, 65536).collect().await {
+                Ok(c) => c.to_bytes(),
+                Err(_) => {
+                    let body_json = serde_json::json!({
+                        "error": "JSON request body exceeds 65536 byte inspection limit",
+                    });
+                    let too_large =
+                        crate::commerce::http::json_response(413, body_json);
+                    traffic.set_start_time();
+                    traffic
+                        .set_res_status(StatusCode::PAYLOAD_TOO_LARGE)
+                        .set_res_headers(too_large.headers());
+                    traffic.end_time = Some(time::OffsetDateTime::now_utc());
+                    self.state.add_traffic(traffic).await;
+                    return Ok(too_large);
+                }
+            };
+            if traffic.valid
+                && let Ok(mut file) = self.req_body_file(&mut traffic)
+            {
+                let _ = file.write_all(&collected);
+            }
+            if let Ok(json_val) = serde_json::from_slice::<serde_json::Value>(&collected) {
+                if ips_price_cents.is_none() {
+                    ips_price_cents = extract_json_price_cents(&json_val);
+                }
+                ips_payload = json_val;
+            }
+            ReqBodySource::Buffered(collected)
+        } else {
+            ReqBodySource::Streaming(incoming_body)
+        };
+
+        if ips_price_cents.is_none() {
+            ips_price_cents = req_parts
+                .headers
+                .get(http::header::COOKIE)
+                .and_then(|v| v.to_str().ok())
+                .and_then(extract_wc_session_token)
+                .and_then(|tok| {
+                    let guard = self.wc_session_totals.lock().ok()?;
+                    guard.get(&format!("{ips_host}::{tok}")).copied()
+                });
+        }
 
         let mut ips_ctx_and_decision = if let Some(commerce) = &self.commerce {
             let ctx = crate::commerce::ips::InspectContext {
@@ -768,7 +829,7 @@ impl Server {
                 latency_ms: None,
                 traffic_id: Some(traffic.gid as i64),
                 request_headers: serde_json::Value::Object(ips_headers_map),
-                payload: serde_json::json!({}),
+                payload: ips_payload,
             };
             match crate::commerce::ips::evaluate_only(commerce, &ctx) {
                 Ok(decision) => Some((ctx, decision)),
@@ -814,27 +875,31 @@ impl Server {
 
         let mut builder = hyper::Request::builder().uri(&uri).method(method.clone());
 
-        for (key, value) in req.headers().iter() {
+        for (key, value) in req_parts.headers.iter() {
             if matches!(key, &HOST | &CONNECTION | &PROXY_AUTHORIZATION) {
                 continue;
             }
             builder = builder.header(key.clone(), value.clone());
         }
 
-        let req_body_file = if traffic.valid {
-            match self.req_body_file(&mut traffic) {
-                Ok(v) => Some(v),
-                Err(err) => {
-                    return self
-                        .internal_server_error(err, traffic, traffic_done_tx)
-                        .await;
-                }
+        let req_body: BoxBody<Bytes, hyper::Error> = match req_body_source {
+            ReqBodySource::Buffered(bytes) => Full::new(bytes).map_err(|never| match never {}).boxed(),
+            ReqBodySource::Streaming(incoming) => {
+                let req_body_file = if traffic.valid {
+                    match self.req_body_file(&mut traffic) {
+                        Ok(v) => Some(v),
+                        Err(err) => {
+                            return self
+                                .internal_server_error(err, traffic, traffic_done_tx)
+                                .await;
+                        }
+                    }
+                } else {
+                    None
+                };
+                BodyWrapper::new(incoming, req_body_file, None).boxed()
             }
-        } else {
-            None
         };
-
-        let req_body = BodyWrapper::new(req.into_body(), req_body_file, None);
 
         let proxy_req = match builder.body(req_body) {
             Ok(v) => v,
@@ -1871,6 +1936,63 @@ fn redact_mcp_req_body_file(path: &str) {
     }
 }
 
+fn extract_json_cents_val(v: &serde_json::Value) -> Option<i64> {
+    match v {
+        serde_json::Value::Number(n) => n.as_i64().filter(|&c| c >= 0),
+        serde_json::Value::String(s) => s.trim().parse::<i64>().ok().filter(|&c| c >= 0),
+        _ => None,
+    }
+}
+
+fn extract_json_price_cents(val: &serde_json::Value) -> Option<i64> {
+    for key in ["offer_cents", "price_cents", "bid_cents", "amount_cents", "total_cents"] {
+        if let Some(c) = val.get(key).and_then(extract_json_cents_val) {
+            return Some(c);
+        }
+    }
+    if let Some(c) = val
+        .get("totals")
+        .and_then(|t| t.get("total").or_else(|| t.get("total_price")))
+        .and_then(extract_json_cents_val)
+    {
+        return Some(c);
+    }
+    if let Some(c) = val
+        .get("payment_token")
+        .and_then(|p| p.get("amount_cents"))
+        .and_then(extract_json_cents_val)
+    {
+        return Some(c);
+    }
+    if let Some(c) = val
+        .get("payment_mandate")
+        .and_then(|m| m.get("max_amount_cents").or_else(|| m.get("amount_cents")))
+        .and_then(extract_json_cents_val)
+    {
+        return Some(c);
+    }
+    if let Some(parts) = val
+        .get("params")
+        .and_then(|p| p.get("message"))
+        .and_then(|m| m.get("parts"))
+        .and_then(serde_json::Value::as_array)
+    {
+        for part in parts {
+            for key in ["bid_cents", "price_cents", "offer_cents", "amount_cents"] {
+                if let Some(c) = part
+                    .get("data")
+                    .and_then(|d| d.get(key))
+                    .and_then(extract_json_cents_val)
+                    .or_else(|| part.get(key).and_then(extract_json_cents_val))
+                {
+                    return Some(c);
+                }
+            }
+        }
+    }
+    None
+}
+
 fn ignore_tungstenite_error(err: &tungstenite::Error) -> bool {
     matches!(
         err,
@@ -1880,4 +2002,55 @@ fn ignore_tungstenite_error(err: &tungstenite::Error) -> bool {
                 tungstenite::error::ProtocolError::ResetWithoutClosingHandshake
             )
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::extract_json_price_cents;
+    use serde_json::json;
+
+    #[test]
+    fn extracts_nested_acp_a2a_and_ucp_price_cents() {
+        assert_eq!(
+            extract_json_price_cents(&json!({"offer_cents": 19900})),
+            Some(19900)
+        );
+        assert_eq!(
+            extract_json_price_cents(&json!({"totals": {"total": 24900}})),
+            Some(24900)
+        );
+        assert_eq!(
+            extract_json_price_cents(&json!({"payment_token": {"amount_cents": 14940}})),
+            Some(14940)
+        );
+        assert_eq!(
+            extract_json_price_cents(&json!({"payment_mandate": {"max_amount_cents": 20900}})),
+            Some(20900)
+        );
+        assert_eq!(
+            extract_json_price_cents(&json!({
+                "jsonrpc": "2.0",
+                "method": "message/send",
+                "params": {
+                    "message": {
+                        "parts": [
+                            {"kind": "data", "data": {"sku": "PRO-ANC-900", "bid_cents": 16500}}
+                        ]
+                    }
+                }
+            })),
+            Some(16500)
+        );
+        assert_eq!(
+            extract_json_price_cents(&json!({
+                "params": {
+                    "message": {
+                        "parts": [{"bid_cents": 17500}]
+                    }
+                }
+            })),
+            Some(17500)
+        );
+        assert_eq!(extract_json_price_cents(&json!({"sku": "PRO-ANC-900"})), None);
+    }
 }

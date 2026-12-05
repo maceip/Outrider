@@ -252,13 +252,15 @@ impl Service<RoleClient> for InspectorClient {
         Ok(())
     }
     fn get_info(&self) -> ClientConfig {
+        let mut capabilities = ClientCapabilities::builder()
+            .enable_sampling()
+            .enable_elicitation()
+            .enable_roots()
+            .enable_roots_list_changed()
+            .build();
+        crate::mcp_gateway::ui_widgets::insert_ui_extension(&mut capabilities.extensions);
         ClientConfig::new(
-            ClientCapabilities::builder()
-                .enable_sampling()
-                .enable_elicitation()
-                .enable_roots()
-                .enable_roots_list_changed()
-                .build(),
+            capabilities,
             Implementation::new("Silvector MCP Inspector", env!("CARGO_PKG_VERSION")),
         )
     }

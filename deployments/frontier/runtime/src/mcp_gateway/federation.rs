@@ -109,7 +109,43 @@ impl Federation {
                         .map_err(|_| anyhow!("database lock poisoned"))?;
                     let tx = conn.transaction()?;
                     tx.execute("DELETE FROM catalog_items WHERE upstream_name=?1", [name])?;
+                    use base64::Engine as _;
+                    let mut rewritten_resource_uris: HashMap<String, String> =
+                        HashMap::with_capacity(resources.len());
+                    for mut resource in resources {
+                        let uri = resource.uri.clone();
+                        let gateway_uri = format!(
+                            "mcp-upstream://{name}/{}",
+                            base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(uri.as_bytes())
+                        );
+                        rewritten_resource_uris.insert(uri.clone(), gateway_uri.clone());
+                        resource.uri = gateway_uri;
+                        let item = format!("{name}__resource__{uri}");
+                        let descriptor = json!({"resource":resource,"remote_uri":uri});
+                        tx.execute("INSERT INTO catalog_items(item_id,kind,digest,descriptor,upstream_name) VALUES (?1,'resource',?2,?3,?4)",params![item,digest(&descriptor)?,descriptor.to_string(),name])?;
+                    }
                     for mut tool in tools {
+                        if let Some(meta) = tool.meta.as_mut() {
+                            if let Some(ui) = meta.0.get_mut("ui").and_then(Value::as_object_mut)
+                                && let Some(orig) =
+                                    ui.get("resourceUri").and_then(Value::as_str).map(str::to_owned)
+                                && let Some(mapped) = rewritten_resource_uris.get(&orig)
+                            {
+                                ui.insert("resourceUri".to_owned(), Value::String(mapped.clone()));
+                            }
+                            if let Some(orig) = meta
+                                .0
+                                .get("openai/outputTemplate")
+                                .and_then(Value::as_str)
+                                .map(str::to_owned)
+                                && let Some(mapped) = rewritten_resource_uris.get(&orig)
+                            {
+                                meta.0.insert(
+                                    "openai/outputTemplate".to_owned(),
+                                    Value::String(mapped.clone()),
+                                );
+                            }
+                        }
                         let original = tool.name.to_string();
                         let alias = format!("{name}__{original}");
                         tool.name = alias.clone().into();
@@ -120,17 +156,6 @@ impl Federation {
                         let item = format!("{name}__prompt__{}", prompt.name);
                         let descriptor = json!({"prompt":prompt});
                         tx.execute("INSERT INTO catalog_items(item_id,kind,digest,descriptor,upstream_name) VALUES (?1,'prompt',?2,?3,?4)",params![item,digest(&descriptor)?,descriptor.to_string(),name])?;
-                    }
-                    for mut resource in resources {
-                        let uri = resource.uri.clone();
-                        use base64::Engine as _;
-                        resource.uri = format!(
-                            "mcp-upstream://{name}/{}",
-                            base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(uri.as_bytes())
-                        );
-                        let item = format!("{name}__resource__{uri}");
-                        let descriptor = json!({"resource":resource,"remote_uri":uri});
-                        tx.execute("INSERT INTO catalog_items(item_id,kind,digest,descriptor,upstream_name) VALUES (?1,'resource',?2,?3,?4)",params![item,digest(&descriptor)?,descriptor.to_string(),name])?;
                     }
                     tx.execute("UPDATE upstream_servers SET status='Connected',error=NULL,updated_at=?2 WHERE name=?1",params![name,now()])?;
                     tx.commit()?;

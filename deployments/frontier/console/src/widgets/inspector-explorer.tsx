@@ -24,6 +24,8 @@ import {EmptyState} from "@heroui-pro/react";
 import {CodeBlock} from "@heroui-pro/react/code-block";
 import {useMemo, useState} from "react";
 
+import {hasMcpUiMeta, McpAppHost} from "./mcp-app-host";
+
 export interface McpToolSchemaProperty {
   type?: string | string[];
   description?: string;
@@ -34,6 +36,7 @@ export interface McpToolDescriptor {
   name: string;
   title?: string;
   description?: string;
+  _meta?: Record<string, unknown>;
   inputSchema?: {
     type?: string;
     properties?: Record<string, McpToolSchemaProperty>;
@@ -870,6 +873,20 @@ export function InspectorExplorer({
                 Run Tool
               </Button>
             </div>
+
+            {hasMcpUiMeta(selectedTool) ? (
+              <McpAppHost
+                connectionId={connectionId}
+                mutate={mutate}
+                tool={selectedTool}
+                toolArgs={parsedToolArgs}
+                toolResultRaw={toolResult}
+                onRefreshState={onRefreshState}
+                onToolResultUpdate={(nextJson) =>
+                  setToolResultByKey((prev) => ({...prev, [toolKey]: nextJson}))
+                }
+              />
+            ) : null}
 
             {toolResult !== null ? (
               <CodeBlock className="my-0 rounded-lg">
