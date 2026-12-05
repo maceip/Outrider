@@ -1,0 +1,14 @@
+{
+  "name": "@silvector/sell-side-gateway",
+  "version": "1.0.0",
+  "description": "Dual-mode ACP, A2A, UCP, and WooCommerce Store API sell-side gateway instrumented with @silvector/seller-sdk",
+  "type": "module",
+  "private": true,
+  "main": "./server.mjs",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  }
+}
