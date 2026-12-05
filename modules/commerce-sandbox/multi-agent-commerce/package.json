@@ -1,0 +1,16 @@
+{
+  "name": "@silvector/multi-agent-commerce",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Autonomous multi-agent buyer-seller commerce showcase (ACP, A2A, UCP) routed through Outrider / Silvector IPS",
+  "scripts": {
+    "showcase": "node run-showcase.mjs --protocol all",
+    "showcase:acp": "node run-showcase.mjs --protocol acp",
+    "showcase:a2a": "node run-showcase.mjs --protocol a2a",
+    "showcase:ucp": "node run-showcase.mjs --protocol ucp"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  }
+}
