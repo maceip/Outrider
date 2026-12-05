@@ -1,11 +1,14 @@
 "use client";
 
-import {Moon, Sun} from "@gravity-ui/icons";
-import {Button, Chip} from "@heroui/react";
+import type {Selection} from "@heroui/react";
+
+import {Bars, Moon, Sun} from "@gravity-ui/icons";
+import {Button, Chip, Dropdown, Label} from "@heroui/react";
 import {Navbar} from "@heroui-pro/react";
 
 import {useCoreStore} from "../lib/core-store";
 import {withWwwBasePath} from "../lib/www-base-path";
+import {NAV_ITEMS} from "../nav-items";
 
 import {setSilvectorTheme, useThemeMode} from "./theme-toggle";
 
@@ -13,6 +16,13 @@ export interface DashboardNavbarProps {
   normalizedPathname?: string;
   onNavigate?: (href: string) => void;
 }
+
+const CONSOLE_VIEWS = [
+  {href: "/", label: "Live IPS"},
+  {href: "/traffic", label: "Traffic"},
+  {href: "/inspector", label: "Inspector"},
+  {href: "/omni", label: "Omni-Pane"},
+] as const;
 
 export function DashboardNavbar({
   normalizedPathname = "/",
@@ -26,6 +36,15 @@ export function DashboardNavbar({
 
   const handleNavigate = (href: string) => {
     onNavigate?.(href);
+  };
+
+  const handleMobileRouteSelect = (keys: Selection) => {
+    if (keys === "all") return;
+    const selected = keys.values().next().value;
+
+    if (typeof selected === "string") {
+      handleNavigate(selected);
+    }
   };
 
   const isOnDesk = normalizedPathname === "/";
@@ -61,24 +80,56 @@ export function DashboardNavbar({
         </Navbar.Brand>
 
         <Navbar.Content className="shrink-0 gap-1">
-          {!isOnDesk ? (
-            <Button
-              size="sm"
-              variant="secondary"
-              onPress={() => handleNavigate("/")}
-            >
-              Live IPS
-            </Button>
-          ) : (
-            <span className="text-muted hidden pr-2 font-mono text-[11px] tabular-nums md:inline">
+          {isOnDesk ? (
+            <span className="text-muted hidden pr-2 font-mono text-[11px] tabular-nums xl:inline">
               {`${ipsEventCount} events · ${traffics.length} frames`}
             </span>
-          )}
+          ) : null}
 
-          <Button className="hidden sm:inline-flex" size="sm" variant="tertiary" onPress={exportHar}>
+          {CONSOLE_VIEWS.map((view) => (
+            <Button
+              key={view.href}
+              className={view.href === "/" && !isOnDesk ? "inline-flex" : "hidden md:inline-flex"}
+              size="sm"
+              variant={normalizedPathname === view.href ? "secondary" : "ghost"}
+              onPress={() => handleNavigate(view.href)}
+            >
+              {view.label}
+            </Button>
+          ))}
+
+          <Dropdown>
+            <Button
+              isIconOnly
+              aria-label="Open view switcher"
+              className="inline-flex md:hidden"
+              size="sm"
+              variant="ghost"
+            >
+              <Bars className="size-3.5" />
+            </Button>
+            <Dropdown.Popover placement="bottom end">
+              <Dropdown.Menu
+                aria-label="Console views"
+                selectedKeys={new Set([normalizedPathname])}
+                selectionMode="single"
+                onSelectionChange={handleMobileRouteSelect}
+              >
+                {[...NAV_ITEMS, {href: "/help", label: "Help"}].map((item) => (
+                  <Dropdown.Item key={item.href} id={item.href} textValue={item.label}>
+                    <Label className="text-xs">{item.label}</Label>
+                    <Dropdown.ItemIndicator />
+                  </Dropdown.Item>
+                ))}
+              </Dropdown.Menu>
+            </Dropdown.Popover>
+          </Dropdown>
+
+          <Button className="hidden lg:inline-flex" size="sm" variant="tertiary" onPress={exportHar}>
             Export HAR
           </Button>
           <Button
+            className="hidden md:inline-flex"
             size="sm"
             variant={normalizedPathname === "/settings" ? "secondary" : "ghost"}
             onPress={() => handleNavigate("/settings")}
@@ -86,7 +137,7 @@ export function DashboardNavbar({
             Settings
           </Button>
           <Button
-            className="hidden sm:inline-flex"
+            className="hidden lg:inline-flex"
             size="sm"
             variant={normalizedPathname === "/help" ? "secondary" : "ghost"}
             onPress={() => handleNavigate("/help")}

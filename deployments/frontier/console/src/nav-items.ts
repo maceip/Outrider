@@ -1,10 +1,13 @@
 import type {ComponentType} from "react";
 
 import {
+  ArrowRightArrowLeft,
   ArrowRightFromSquare,
   CircleQuestion,
   Gear,
+  LayoutHeaderCellsLarge,
   ShieldCheck,
+  Terminal,
 } from "@gravity-ui/icons";
 
 export type NavItem = {
@@ -18,7 +21,10 @@ export type NavItem = {
 export const GITHUB_REPO_URL = "https://github.com/maceip/Outrider";
 
 export const NAV_ITEMS: readonly NavItem[] = [
-  {href: "/", icon: ShieldCheck, label: "Control Plane"},
+  {href: "/", icon: ShieldCheck, label: "Live IPS"},
+  {href: "/traffic", icon: ArrowRightArrowLeft, label: "Traffic"},
+  {href: "/inspector", icon: Terminal, label: "Inspector"},
+  {href: "/omni", icon: LayoutHeaderCellsLarge, label: "Omni-Pane"},
   {href: "/settings", icon: Gear, label: "Settings"},
 ] as const;
 

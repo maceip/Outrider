@@ -18,12 +18,30 @@ use std::{
     path::{Path, PathBuf},
 };
 use tokio::net::TcpListener;
+use tokio::sync::oneshot;
 
 const CA_CERT_FILENAME: &str = "proxyfor-ca-cert.cer";
 const PRIVATE_KEY_FILENAME: &str = "proxyfor-key.pem";
 
-#[tokio::main]
-async fn main() -> Result<()> {
+enum BootedRuntime {
+    Done,
+    Tui {
+        state: std::sync::Arc<proxyfor::state::State>,
+        addr: String,
+        stop_server: oneshot::Sender<()>,
+    },
+    Server {
+        stop_server: oneshot::Sender<()>,
+        launch_url: Option<String>,
+    },
+}
+
+fn main() -> Result<()> {
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .context("Failed to initialize Tokio runtime")?;
+
     let raw_args: Vec<std::ffi::OsString> = std::env::args_os().collect();
     let explicit_listen = raw_args.iter().skip(1).any(|arg| {
         let s = arg.to_string_lossy();
@@ -32,6 +50,62 @@ async fn main() -> Result<()> {
     let cli = Cli::parse_from(&raw_args);
     let desktop_mode = should_enter_desktop_mode(raw_args.len(), &cli);
     let web_enabled = cli.web || desktop_mode;
+
+    let booted = rt.block_on(boot_runtime(&cli, desktop_mode, web_enabled, explicit_listen))?;
+    match booted {
+        BootedRuntime::Done => Ok(()),
+        BootedRuntime::Tui {
+            state,
+            addr,
+            stop_server,
+        } => {
+            let res = rt
+                .block_on(tui::run(state, &addr))
+                .context("Failed to run TUI");
+            let _ = stop_server.send(());
+            res
+        }
+        BootedRuntime::Server {
+            stop_server,
+            launch_url,
+        } => {
+            let use_native_window = launch_url.is_some()
+                && proxyfor::desktop_window::is_native_window_supported()
+                && !cli.browser
+                && std::env::var_os("OUTRIDER_BROWSER_OPENER").is_none()
+                && !env_truthy("OUTRIDER_NO_WINDOW");
+
+            if let Some(url) = launch_url {
+                if use_native_window {
+                    rt.spawn(async {
+                        shutdown_signal().await;
+                        proxyfor::desktop_window::request_close();
+                    });
+                    info!("Opening native desktop window for {url}");
+                    let win_res = proxyfor::desktop_window::run_native_window(&url);
+                    let _ = stop_server.send(());
+                    return win_res;
+                }
+                if let Err(err) = open_browser_url(&url) {
+                    warn!("Failed to launch default browser ({url}): {err:#}");
+                } else {
+                    info!("Opened default desktop browser to {url}");
+                }
+            }
+
+            rt.block_on(shutdown_signal());
+            let _ = stop_server.send(());
+            Ok(())
+        }
+    }
+}
+
+async fn boot_runtime(
+    cli: &Cli,
+    desktop_mode: bool,
+    web_enabled: bool,
+    explicit_listen: bool,
+) -> Result<BootedRuntime> {
 
     let config_dir = cli
         .config_dir
@@ -75,7 +149,7 @@ async fn main() -> Result<()> {
     if let Some(token) = new_token {
         eprintln!("Silvector admin token (shown once): {token}");
     }
-    if let Some(Command::Receipt { command }) = cli.command {
+    if let Some(Command::Receipt { command }) = &cli.command {
         match command {
             ReceiptCommand::Issue {
                 subject,
@@ -84,10 +158,10 @@ async fn main() -> Result<()> {
                 expires_at_unix,
             } => {
                 let receipt = commerce.receipts.issue(
-                    &subject,
-                    &bundle_id,
-                    max_calls,
-                    expires_at_unix,
+                    subject,
+                    bundle_id,
+                    *max_calls,
+                    *expires_at_unix,
                     "admin:cli",
                 )?;
                 println!(
@@ -98,14 +172,14 @@ async fn main() -> Result<()> {
                 );
             }
             ReceiptCommand::Revoke { receipt_id } => {
-                commerce.receipts.revoke(&receipt_id, "admin:cli")?;
+                commerce.receipts.revoke(receipt_id, "admin:cli")?;
                 println!("Receipt revoked");
             }
         }
-        return Ok(());
+        return Ok(BootedRuntime::Done);
     }
-    if let Some(path) = cli.skills_dir {
-        commerce.load_skills(&path, "admin:cli")?;
+    if let Some(path) = &cli.skills_dir {
+        commerce.load_skills(path, "admin:cli")?;
     }
     let mut configured_upstreams = std::collections::BTreeMap::new();
     for row in commerce.db.rows("upstream_servers")?.as_array().unwrap() {
@@ -136,7 +210,7 @@ async fn main() -> Result<()> {
             .await?
             .waiting()
             .await?;
-        return Ok(());
+        return Ok(BootedRuntime::Done);
     }
     let ca = setup_ca(&config_dir)?;
     let (requested_ip, requested_port) =
@@ -152,7 +226,7 @@ async fn main() -> Result<()> {
     let port = bound_addr.port();
     let addr = bound_addr.to_string();
 
-    let reverse_proxy_url = cli.reverse_proxy_url.map(sanitize_reverse_proxy_url);
+    let reverse_proxy_url = cli.reverse_proxy_url.clone().map(sanitize_reverse_proxy_url);
     let title_filters = parse_title_filters(&cli.filters)?;
     let mime_filters: Vec<String> = cli.mime_filters.iter().map(|v| v.to_lowercase()).collect();
     let is_tui = io::stdout().is_terminal() && (cli.tui || (!cli.dump && !web_enabled));
@@ -194,8 +268,11 @@ async fn main() -> Result<()> {
     }
     info!("HTTP(S) proxy listening at {addr}");
     if is_tui {
-        let addr = addr.clone();
-        tui::run(state, &addr).await.context("Failed to run TUI")?;
+        Ok(BootedRuntime::Tui {
+            state,
+            addr,
+            stop_server,
+        })
     } else {
         eprintln!("HTTP(S) proxy listening at {addr}");
         let browser_host = if ip.is_loopback() || ip.is_unspecified() {
@@ -208,19 +285,15 @@ async fn main() -> Result<()> {
         if web_enabled {
             eprintln!("Web interface accessible at http://{browser_host}:{port}{WEB_PREFIX}/");
         }
-        if let Some(nonce) = desktop_bootstrap_nonce {
+        let launch_url = desktop_bootstrap_nonce.map(|nonce| {
             let entry_route = format!("{WEB_PREFIX}/");
-            let launch_url = format!("http://{browser_host}:{port}{entry_route}#bootstrap={nonce}");
-            if let Err(err) = open_browser_url(&launch_url) {
-                warn!("Failed to launch default browser ({launch_url}): {err:#}");
-            } else {
-                info!("Opened default desktop browser to {entry_route}");
-            }
-        }
-        shutdown_signal().await;
+            format!("http://{browser_host}:{port}{entry_route}#bootstrap={nonce}")
+        });
+        Ok(BootedRuntime::Server {
+            stop_server,
+            launch_url,
+        })
     }
-    let _ = stop_server.send(());
-    Ok(())
 }
 
 #[derive(Parser, Debug)]
@@ -272,10 +345,13 @@ struct Cli {
     /// Force server/headless mode (never auto-open browser or auto-fallback ports)
     #[clap(long, alias = "server")]
     headless: bool,
-    /// Force desktop interactive mode (auto-enable web UI, port fallback, and browser launch)
+    /// Force desktop interactive mode (auto-enable web UI, port fallback, and desktop launch)
     #[clap(long)]
     desktop: bool,
-    /// Suppress launching the default OS browser in desktop mode
+    /// Open the UI in the OS web browser instead of the native desktop window
+    #[clap(long)]
+    browser: bool,
+    /// Suppress launching a window or OS browser in desktop mode
     #[clap(long)]
     no_open: bool,
     /// Run a live loopback first-run demo sequence once the gateway listener binds
@@ -463,9 +539,22 @@ fn sanitize_reverse_proxy_url(url: String) -> String {
 }
 
 async fn shutdown_signal() {
-    tokio::signal::ctrl_c()
-        .await
-        .expect("Failed to install CTRL+C signal handler")
+    #[cfg(unix)]
+    {
+        let mut sigterm =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+                .expect("Failed to install SIGTERM signal handler");
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = sigterm.recv() => {}
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        tokio::signal::ctrl_c()
+            .await
+            .expect("Failed to install CTRL+C signal handler");
+    }
 }
 
 #[derive(clap::Subcommand, Debug)]

@@ -4,6 +4,7 @@ extern crate log;
 pub mod cert;
 pub mod clef;
 pub mod commerce;
+pub mod desktop_window;
 pub mod filter;
 pub mod fingerprint;
 pub mod first_run_demo;

@@ -115,6 +115,49 @@ fn verify_pinned_files(dir: &std::path::Path, map: &serde_json::Map<String, serd
     }
 }
 
+fn compile_macos_desktop_window(manifest_dir: &std::path::Path) {
+    let src = manifest_dir.join("src/desktop_window_macos.m");
+    println!("cargo:rerun-if-changed={}", src.display());
+    let out_dir = std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR"));
+    let obj = out_dir.join("desktop_window_macos.o");
+    let lib = out_dir.join("libdesktop_window_macos.a");
+
+    let cc = std::env::var_os("CC").unwrap_or_else(|| "cc".into());
+    let cc_status = std::process::Command::new(&cc)
+        .args([
+            "-c",
+            "-fobjc-arc",
+            "-fPIC",
+            "-Os",
+            "-mmacosx-version-min=13.0",
+            "-Wall",
+            "-Wextra",
+            "-o",
+        ])
+        .arg(&obj)
+        .arg(&src)
+        .status()
+        .expect("Failed to invoke macOS C/ObjC compiler for desktop_window_macos.m");
+    assert!(cc_status.success(), "Failed compiling desktop_window_macos.m");
+
+    if lib.exists() {
+        let _ = std::fs::remove_file(&lib);
+    }
+    let ar = std::env::var_os("AR").unwrap_or_else(|| "ar".into());
+    let ar_status = std::process::Command::new(&ar)
+        .arg("rcs")
+        .arg(&lib)
+        .arg(&obj)
+        .status()
+        .expect("Failed to archive libdesktop_window_macos.a");
+    assert!(ar_status.success(), "Failed archiving libdesktop_window_macos.a");
+
+    println!("cargo:rustc-link-search=native={}", out_dir.display());
+    println!("cargo:rustc-link-lib=static=desktop_window_macos");
+    println!("cargo:rustc-link-lib=framework=Cocoa");
+    println!("cargo:rustc-link-lib=framework=WebKit");
+}
+
 fn main() {
     println!("cargo:rerun-if-env-changed=LITERT_LM_LIB_DIR");
     let manifest_dir = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap());
@@ -132,6 +175,10 @@ fn main() {
 
     let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     let target_arch = std::env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_default();
+
+    if target_os == "macos" {
+        compile_macos_desktop_window(&manifest_dir);
+    }
 
     match (target_os.as_str(), target_arch.as_str()) {
         ("macos", "aarch64") => {
