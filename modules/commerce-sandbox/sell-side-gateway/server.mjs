@@ -211,8 +211,25 @@ async function resolveAuthoritativePriceCents({
           const product = await backend.resolveProduct(cmd.sku);
           return product.list_price_cents * cmd.quantity;
         }
-      } else if (cmd.finalize && cmd.bid_cents !== null) {
-        return cmd.bid_cents;
+      } else if (cmd.finalize) {
+        if (cmd.bid_cents !== null) return cmd.bid_cents;
+        const existingTask = cmd.task_id ? db.getA2aTask(cmd.task_id) : null;
+        const targetSku = cmd.sku || existingTask?.sku;
+        const quantity = cmd.sku ? cmd.quantity : (existingTask?.quantity ?? cmd.quantity);
+        if (cmd.coupon_code && targetSku) {
+          const quoted = await backend.quoteCart({
+            lineItems: [{ id: targetSku, quantity }],
+            couponCode: cmd.coupon_code,
+          });
+          return quoted.totals.total;
+        }
+        if (existingTask && Number.isFinite(existingTask.quoted_cents)) {
+          return existingTask.quoted_cents;
+        }
+        if (targetSku) {
+          const product = await backend.resolveProduct(targetSku);
+          return product.list_price_cents * quantity;
+        }
       }
     }
     return null;

@@ -22,9 +22,9 @@ This report evaluates **nine major protocols and standards** shaping agentic com
 9. **NLWeb** — Natural Language Web (Microsoft)
 
 Applying an explicit **100-point weighted selection rubric** grounded in Outrider's three intermediation planes—**Frontier Forward Proxy** (`deployments/frontier/runtime/src/server.rs`), **Seller SDK Middleware** (`@silvector/seller-sdk`), and **MCP Gateway** (`CommerceGateway` on `/mcp`)—the top three protocols selected for full runnable multi-agent buyer-seller showcase implementation are:
-- **#1: ACP (91.5 / 100)** — Highest checkout completeness and explicit integer minor-unit `totals` / `discount` / Shared Payment Token (SPT) amount-locking for margin-floor enforcement.
-- **#2: A2A (87.5 / 100)** — Unmatched multi-agent negotiation expressiveness (`AgentCard`, JSON-RPC `message/send`, SSE `message/stream`, stateful `INPUT_REQUIRED` counter-offers) where sellers keep pricing policies opaque behind Outrider.
-- **#3: UCP (86.0 / 100)** — Standardized `/.well-known/ucp` capability intersection across multi-transport bindings (`rest`, `mcp`, `a2a`), `dev.ucp.shopping.discount`, and cryptographic `dev.ucp.ap2_mandate` authorization.
+- **#1: ACP (91.55 / 100)** — Highest checkout completeness and explicit integer minor-unit `totals` / `discount` / Shared Payment Token (SPT) amount-locking for margin-floor enforcement.
+- **#2: A2A (87.90 / 100)** — Unmatched multi-agent negotiation expressiveness (`AgentCard`, JSON-RPC `message/send`, SSE `message/stream`, stateful `INPUT_REQUIRED` counter-offers) where sellers keep pricing policies opaque behind Outrider.
+- **#3: UCP (86.70 / 100)** — Standardized `/.well-known/ucp` capability intersection across multi-transport bindings (`rest`, `mcp`, `a2a`), `dev.ucp.shopping.discount`, and cryptographic `dev.ucp.ap2_mandate` authorization.
 
 ---
 
@@ -138,7 +138,7 @@ Both Shape 1 and Shape 2 evaluate requests through the canonical `silvector-core
 | Rank | Protocol | C1 (30%) | C2 (25%) | C3 (20%) | C4 (15%) | C5 (10%) | **Weighted Total** | Selection |
 | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
 | **1** | **ACP** (Agentic Commerce Protocol) | 96 | 80 | 95 | 95 | 95 | **91.55** | **Selected (#1)** |
-| **2** | **A2A** (Agent2Agent Protocol) | 88 | 98 | 82 | 80 | 85 | **87.90** | **Selected (#2)** |
+| **2** | **A2A** (Agent2Agent Protocol) | 88 | 98 | 82 | 80 | 86 | **87.90** | **Selected (#2)** |
 | **3** | **UCP** (Universal Commerce Protocol) | 92 | 82 | 88 | 90 | 75 | **86.70** | **Selected (#3)** |
 | **4** | **MCP Commerce** | 90 | 68 | 75 | 85 | 98 | **81.55** | Complementary Transport |
 | **5** | **AP2** (Agent Payments Protocol) | 60 | 45 | 65 | 98 | 70 | **63.95** | Embedded inside UCP (#3) |

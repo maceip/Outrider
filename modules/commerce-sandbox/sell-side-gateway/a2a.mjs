@@ -94,6 +94,31 @@ function makeAgentMessage(text, data) {
   };
 }
 
+function assertTaskNotTerminal(task) {
+  if (!task) return;
+  if (task.state === "CANCELED") {
+    throw new GatewayHttpError(
+      409,
+      "task_canceled",
+      `A2A task '${task.id}' is in terminal state CANCELED`,
+    );
+  }
+  if (task.state === "COMPLETED") {
+    throw new GatewayHttpError(
+      409,
+      "task_already_completed",
+      `A2A task '${task.id}' is already COMPLETED`,
+    );
+  }
+  if (task.state === "REJECTED") {
+    throw new GatewayHttpError(
+      409,
+      "task_terminal_state",
+      `A2A task '${task.id}' is in terminal state REJECTED`,
+    );
+  }
+}
+
 export function createA2aRouter({ sellerId, sellerName, db, backend }) {
   function computeCounterOfferCents(floorTotalCents, listTotalCents, quantity) {
     const offsetPerUnit = sellerId.toLowerCase().includes("meridian") ? 900 : 1500;
@@ -132,12 +157,7 @@ export function createA2aRouter({ sellerId, sellerName, db, backend }) {
       if (!task) {
         throw new GatewayHttpError(404, "task_not_found", `A2A task '${cmd.task_id}' not found`);
       }
-      if (task.state === "CANCELED") {
-        throw new GatewayHttpError(409, "task_canceled", `A2A task '${task.id}' was canceled`);
-      }
-      if (task.state === "COMPLETED" && task.order_id) {
-        return { task, events: ["COMPLETED"] };
-      }
+      assertTaskNotTerminal(task);
 
       const finalCents = cmd.bid_cents !== null ? cmd.bid_cents : task.quoted_cents;
       const passVerified = Boolean(silvectorDecision?.pass_verified);
@@ -250,6 +270,7 @@ export function createA2aRouter({ sellerId, sellerName, db, backend }) {
 
     // request_quote or counter_offer
     let existingTask = cmd.task_id ? db.getA2aTask(cmd.task_id) : null;
+    assertTaskNotTerminal(existingTask);
     const targetSku = cmd.sku || existingTask?.sku;
     if (!targetSku) {
       throw new GatewayHttpError(400, "missing_sku", "A2A quote request requires 'sku'");
@@ -267,6 +288,8 @@ export function createA2aRouter({ sellerId, sellerName, db, backend }) {
           couponCode: cmd.coupon_code,
         });
         effectiveBid = quoted.totals.total;
+      } else if (existingTask && Number.isFinite(existingTask.quoted_cents)) {
+        effectiveBid = existingTask.quoted_cents;
       } else {
         effectiveBid = listTotalCents;
       }

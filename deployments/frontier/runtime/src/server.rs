@@ -1944,6 +1944,21 @@ fn extract_json_cents_val(v: &serde_json::Value) -> Option<i64> {
     }
 }
 
+fn extract_ap2_mandate_cents(envelope: &serde_json::Value) -> Option<i64> {
+    envelope
+        .get("checkout_mandate")
+        .or_else(|| envelope.get("CheckoutMandate"))
+        .and_then(|m| m.get("total_cents").or_else(|| m.get("amount_cents")))
+        .and_then(extract_json_cents_val)
+        .or_else(|| {
+            envelope
+                .get("payment_mandate")
+                .or_else(|| envelope.get("PaymentMandate"))
+                .and_then(|m| m.get("max_amount_cents").or_else(|| m.get("amount_cents")))
+                .and_then(extract_json_cents_val)
+        })
+}
+
 fn extract_json_price_cents(val: &serde_json::Value) -> Option<i64> {
     for key in ["offer_cents", "price_cents", "bid_cents", "amount_cents", "total_cents"] {
         if let Some(c) = val.get(key).and_then(extract_json_cents_val) {
@@ -1965,9 +1980,14 @@ fn extract_json_price_cents(val: &serde_json::Value) -> Option<i64> {
         return Some(c);
     }
     if let Some(c) = val
-        .get("payment_mandate")
-        .and_then(|m| m.get("max_amount_cents").or_else(|| m.get("amount_cents")))
-        .and_then(extract_json_cents_val)
+        .get("ap2_mandate")
+        .and_then(extract_ap2_mandate_cents)
+        .or_else(|| {
+            val.get("payment_data")
+                .and_then(|p| p.get("ap2_mandate"))
+                .and_then(extract_ap2_mandate_cents)
+        })
+        .or_else(|| extract_ap2_mandate_cents(val))
     {
         return Some(c);
     }
@@ -2026,6 +2046,44 @@ mod tests {
         assert_eq!(
             extract_json_price_cents(&json!({"payment_mandate": {"max_amount_cents": 20900}})),
             Some(20900)
+        );
+        assert_eq!(
+            extract_json_price_cents(&json!({
+                "ap2_mandate": {
+                    "checkout_mandate": {"total_cents": 20315},
+                    "payment_mandate": {"max_amount_cents": 40000}
+                }
+            })),
+            Some(20315)
+        );
+        assert_eq!(
+            extract_json_price_cents(&json!({
+                "ap2_mandate": {
+                    "PaymentMandate": {"amount_cents": 21500}
+                }
+            })),
+            Some(21500)
+        );
+        assert_eq!(
+            extract_json_price_cents(&json!({
+                "payment_data": {
+                    "ap2_mandate": {
+                        "CheckoutMandate": {"total_cents": 14940},
+                        "PaymentMandate": {"max_amount_cents": 35000}
+                    }
+                }
+            })),
+            Some(14940)
+        );
+        assert_eq!(
+            extract_json_price_cents(&json!({
+                "payment_data": {
+                    "ap2_mandate": {
+                        "payment_mandate": {"max_amount_cents": 24900}
+                    }
+                }
+            })),
+            Some(24900)
         );
         assert_eq!(
             extract_json_price_cents(&json!({
