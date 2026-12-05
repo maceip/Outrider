@@ -167,6 +167,149 @@ test("Multi-agent buyer-seller ACP, A2A, and UCP commerce flows execute end-to-e
     expect(a2aResult.completed_order.state).toBe("COMPLETED");
     expect(Number(a2aResult.completed_order.order_id)).toBeGreaterThan(0);
 
+    // 2b. Regression: Terminal A2A tasks (COMPLETED & CANCELED) must reject mutations (-32000 / 409) without duplicating orders
+    const completedSeller =
+      a2aResult.completed_order.seller_id === cluster.seller1.sellerId
+        ? cluster.seller1
+        : cluster.seller2;
+    const completedTaskId = a2aResult.completed_order.task_id;
+    const ordersBeforeTerminalProbe = (await completedSeller.orders()).orders.length;
+
+    for (const action of ["counter_offer", "request_quote"] as const) {
+      const mutateCompleted = await buyer.requestJson(`${completedSeller.url}/a2a`, {
+        method: "POST",
+        body: {
+          jsonrpc: "2.0",
+          id: `term-completed-${action}`,
+          method: "message/send",
+          params: {
+            message: {
+              role: "user",
+              parts: [
+                {
+                  kind: "data",
+                  data: {
+                    action,
+                    task_id: completedTaskId,
+                    sku: "PRO-ANC-900",
+                    bid_cents: 22000,
+                  },
+                },
+              ],
+            },
+          },
+        },
+        autoRetryPass: false,
+      });
+      expect(mutateCompleted.status).toBe(200);
+      expect(mutateCompleted.json?.error?.code).toBe(-32000);
+      expect(mutateCompleted.json?.error?.data?.code).toBe("task_already_completed");
+      expect(mutateCompleted.json?.error?.data?.status).toBe(409);
+    }
+
+    const verifyCompletedState = await buyer.requestJson(`${completedSeller.url}/a2a`, {
+      method: "POST",
+      body: {
+        jsonrpc: "2.0",
+        id: "term-completed-get",
+        method: "tasks/get",
+        params: { id: completedTaskId },
+      },
+      autoRetryPass: false,
+    });
+    expect(verifyCompletedState.json?.result?.status?.state).toBe("COMPLETED");
+    expect(verifyCompletedState.json?.result?.metadata?.order_id).toBe(
+      a2aResult.completed_order.order_id,
+    );
+    expect((await completedSeller.orders()).orders.length).toBe(ordersBeforeTerminalProbe);
+
+    // Separately create and cancel an A2A task, then verify CANCELED terminal-state rejection
+    const quoteToCancel = await buyer.requestJson(`${completedSeller.url}/a2a`, {
+      method: "POST",
+      body: {
+        jsonrpc: "2.0",
+        id: "term-cancel-create",
+        method: "message/send",
+        params: {
+          message: {
+            role: "user",
+            parts: [
+              {
+                kind: "data",
+                data: {
+                  action: "request_quote",
+                  sku: "PRO-ANC-900",
+                  quantity: 1,
+                  bid_cents: 16500,
+                },
+              },
+            ],
+          },
+        },
+      },
+      autoRetryPass: false,
+    });
+    const canceledTaskId = quoteToCancel.json?.result?.id;
+    expect(typeof canceledTaskId).toBe("string");
+
+    const cancelRes = await buyer.requestJson(`${completedSeller.url}/a2a`, {
+      method: "POST",
+      body: {
+        jsonrpc: "2.0",
+        id: "term-cancel-exec",
+        method: "tasks/cancel",
+        params: { id: canceledTaskId },
+      },
+      autoRetryPass: false,
+    });
+    expect(cancelRes.status).toBe(200);
+    expect(cancelRes.json?.result?.status?.state).toBe("CANCELED");
+
+    for (const action of ["counter_offer", "request_quote"] as const) {
+      const mutateCanceled = await buyer.requestJson(`${completedSeller.url}/a2a`, {
+        method: "POST",
+        body: {
+          jsonrpc: "2.0",
+          id: `term-canceled-${action}`,
+          method: "message/send",
+          params: {
+            message: {
+              role: "user",
+              parts: [
+                {
+                  kind: "data",
+                  data: {
+                    action,
+                    task_id: canceledTaskId,
+                    sku: "PRO-ANC-900",
+                    bid_cents: 22000,
+                  },
+                },
+              ],
+            },
+          },
+        },
+        autoRetryPass: false,
+      });
+      expect(mutateCanceled.status).toBe(200);
+      expect(mutateCanceled.json?.error?.code).toBe(-32000);
+      expect(mutateCanceled.json?.error?.data?.code).toBe("task_canceled");
+      expect(mutateCanceled.json?.error?.data?.status).toBe(409);
+    }
+
+    const verifyCanceledState = await buyer.requestJson(`${completedSeller.url}/a2a`, {
+      method: "POST",
+      body: {
+        jsonrpc: "2.0",
+        id: "term-canceled-get",
+        method: "tasks/get",
+        params: { id: canceledTaskId },
+      },
+      autoRetryPass: false,
+    });
+    expect(verifyCanceledState.json?.result?.status?.state).toBe("CANCELED");
+    expect((await completedSeller.orders()).orders.length).toBe(ordersBeforeTerminalProbe);
+
     // 3. UCP Capability Negotiation + Discount IPS Enforcement + AP2 Mandate Flow
     const ucpResult = await runUcpFlow({
       buyer,
