@@ -6,6 +6,8 @@ export default defineConfig({
     "ips_live_console.spec.ts",
     "inspector_and_omni.spec.ts",
     "commerce_sandbox.spec.ts",
+    "commerce_protocols_e2e.spec.ts",
+    "mcp_generative_ui.spec.ts",
   ],
   timeout: 120_000,
   workers: 1,
